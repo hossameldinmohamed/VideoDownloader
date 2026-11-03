@@ -6,6 +6,8 @@ from dataclasses import asdict, dataclass
 from urllib.parse import parse_qs, urlparse
 
 YOUTUBE_HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be", "www.youtu.be"}
+TIKTOK_HOSTS = {"tiktok.com", "www.tiktok.com", "m.tiktok.com", "vm.tiktok.com", "vt.tiktok.com"}
+INSTAGRAM_HOSTS = {"instagram.com", "www.instagram.com", "m.instagram.com", "instagr.am", "www.instagr.am"}
 KICK_HOSTS = {"kick.com", "www.kick.com", "m.kick.com"}
 FACEBOOK_HOSTS = {"facebook.com", "www.facebook.com", "m.facebook.com", "web.facebook.com", "fb.com", "www.fb.com", "fb.watch"}
 
@@ -22,6 +24,12 @@ KICK_CHANNEL_PATH_RE = re.compile(r"^/([\w-]+)(?:/(videos|clips|about))?/?$")
 KICK_RESERVED = {"video", "videos", "categories", "category", "search", "auth", "browse", "following", "dashboard"}
 KICK_TABS = {"videos", "clips"}
 
+TIKTOK_VIDEO_PATH_RE = re.compile(r"^/@([\w.-]+)/(video|photo)/(\d+)")
+TIKTOK_USER_PATH_RE = re.compile(r"^/@([\w.-]+)/?$")
+INSTAGRAM_POST_PATH_RE = re.compile(r"^/(?:[\w.]+/)?(p|reels?|tv)/([\w-]+)")
+INSTAGRAM_PROFILE_HINT = ("Instagram only lists a profile's posts to logged-in users, so paste the link "
+                          "of a single reel or post instead (Share → Copy link).")
+
 HANDLE_RE = re.compile(r"^@?[\w.\-]{2,100}$", re.UNICODE)
 
 
@@ -33,7 +41,7 @@ class ResolveError(ValueError):
 
 @dataclass
 class Target:
-    platform: str  # "youtube" | "facebook" | "kick"
+    platform: str  # "youtube" | "facebook" | "kick" | "tiktok" | "instagram"
     kind: str      # "channel" | "playlist" | "video" | "page"
     url: str
     label: str     # human readable, e.g. "@mkbhd" or "YouTube video"
@@ -144,8 +152,30 @@ def _resolve_kick_url(url: str) -> Target:
     raise ResolveError("That Kick link isn't a channel, past broadcast or clip.")
 
 
+def _resolve_tiktok_url(url: str) -> Target:
+    host = _host(url)
+    path = urlparse(url).path or "/"
+    if host in ("vm.tiktok.com", "vt.tiktok.com") or path.startswith("/t/"):
+        return Target("tiktok", "video", url, "TikTok video")  # short share link: yt-dlp follows it
+    m = TIKTOK_VIDEO_PATH_RE.match(path)
+    if m:
+        return Target("tiktok", "video", f"https://www.tiktok.com/@{m.group(1)}/{m.group(2)}/{m.group(3)}", "TikTok video")
+    m = TIKTOK_USER_PATH_RE.match(path)
+    if m:
+        return Target("tiktok", "channel", f"https://www.tiktok.com/@{m.group(1)}", f"@{m.group(1)}")
+    raise ResolveError("That TikTok link isn't a profile or a video.")
+
+
+def _resolve_instagram_url(url: str) -> Target:
+    m = INSTAGRAM_POST_PATH_RE.match(urlparse(url).path or "/")
+    if m:
+        kind = "reel" if m.group(1).startswith("reel") else m.group(1)
+        return Target("instagram", "video", f"https://www.instagram.com/{kind}/{m.group(2)}/", "Instagram video")
+    raise ResolveError(INSTAGRAM_PROFILE_HINT)
+
+
 def resolve(text: str, platform: str = "auto") -> Target:
-    """platform is "auto", "youtube", "facebook" or "kick"."""
+    """platform is "auto", "youtube", "facebook", "kick", "tiktok" or "instagram"."""
     text = (text or "").strip().strip("<>").strip()
     if not text:
         raise ResolveError("Paste a link, @handle or page name.")
@@ -159,7 +189,11 @@ def resolve(text: str, platform: str = "auto") -> Target:
             return _resolve_facebook_url(url)
         if host in KICK_HOSTS:
             return _resolve_kick_url(url)
-        raise ResolveError("Only YouTube, Facebook and Kick links are supported.")
+        if host in TIKTOK_HOSTS:
+            return _resolve_tiktok_url(url)
+        if host in INSTAGRAM_HOSTS:
+            return _resolve_instagram_url(url)
+        raise ResolveError("Only YouTube, Facebook, Kick, TikTok and Instagram links are supported.")
 
     if YT_CHANNEL_ID_RE.match(text) and platform in ("auto", "youtube"):
         return Target("youtube", "channel", f"https://www.youtube.com/channel/{text}", text)
@@ -179,5 +213,9 @@ def resolve(text: str, platform: str = "auto") -> Target:
         if not re.fullmatch(r"[\w-]+", name):
             raise ResolveError("Kick channel names only have letters, numbers, - and _.")
         return _kick_channel(name)
+    if platform == "tiktok":
+        return Target("tiktok", "channel", f"https://www.tiktok.com/@{name}", f"@{name}")
+    if platform == "instagram":
+        raise ResolveError(INSTAGRAM_PROFILE_HINT)
 
-    raise ResolveError(f"Is “{name}” a YouTube channel, a Facebook page or a Kick channel? Pick one.", ambiguous=True)
+    raise ResolveError(f"Where is “{name}”: YouTube, Facebook, Kick or TikTok? Pick one.", ambiguous=True)

@@ -9,6 +9,9 @@ from playwright.sync_api import sync_playwright
 from .config import STATE_DIR
 
 REEL_URL_RE = re.compile(r"https://www\.facebook\.com/reel/(\d+)")
+# A page's long videos: facebook.com/<page>/videos/<id> (sometimes with a title slug before the id).
+VIDEO_URL_RE = re.compile(r"https://www\.facebook\.com/([^/?#]+)/videos/(?:[^/?#]+/)?(\d+)")
+DURATION_RE = re.compile(r"^(?:(\d+):)?(\d{1,2}):(\d{2})$")
 
 # Path prefixes that identify a single post/video/reel permalink rather than
 # a page's own timeline — these can't be turned into a page's Reels tab.
@@ -31,10 +34,11 @@ class Cancelled(Exception):
     pass
 
 
-def _classify(resolved_url: str):
+def _classify(resolved_url: str, tab: str = "reels"):
     """Given a fully-resolved (post-redirect) Facebook URL, return
-    (reels_tab_url, fallback_identifier), or raise NotAPageError if it
-    points at a single post/reel/video instead of a page's own timeline.
+    (tab_url, fallback_identifier) for the page's "reels" or "videos" tab, or
+    raise NotAPageError if it points at a single post/reel/video instead of a
+    page's own timeline.
     """
     parsed = urlparse(resolved_url)
     path = parsed.path.rstrip("/") or "/"
@@ -46,14 +50,12 @@ def _classify(resolved_url: str):
         pid = parse_qs(parsed.query).get("id", [None])[0]
         if not pid:
             raise NotAPageError(resolved_url)
-        return f"https://www.facebook.com/{pid}/reels", pid
+        return f"https://www.facebook.com/{pid}/{tab}", pid
 
     segment = path.strip("/").split("/")[0] if path.strip("/") else ""
     if not segment:
         raise NotAPageError(resolved_url)
-    base = f"https://www.facebook.com/{segment}"
-    target = base if base.endswith("/reels") else f"{base}/reels"
-    return target, segment
+    return f"https://www.facebook.com/{segment}/{tab}", segment
 
 
 def _sanitize_name(name: str) -> str:
@@ -168,13 +170,32 @@ def parse_views(text: str):
     return int(digits) if digits else None
 
 
+def parse_duration(text: str):
+    """"4:13" → 253, "1:02:03" → 3723; None if it isn't a length."""
+    m = DURATION_RE.match((text or "").strip())
+    if not m:
+        return None
+    h, mins, secs = (int(g or 0) for g in m.groups())
+    return h * 3600 + mins * 60 + secs
+
+
 def collect_reels(page_url: str, limit=None, headless: bool = True, on_status=print, cancel=None):
     """Return (page_name, reels) for every reel found on the page's Reels tab,
-    where each reel is {"url", "thumbnail", "views"} (the last two may be None).
+    where each reel is {"url", "thumbnail", "views", "duration"} (all but url may be None).
 
     reels preserves the order Facebook displays them in (newest first).
     `cancel` is an optional callable returning True to stop scrolling early.
     """
+    return _collect(page_url, "reels", limit, headless, on_status, cancel)
+
+
+def collect_videos(page_url: str, limit=None, headless: bool = True, on_status=print, cancel=None):
+    """Like collect_reels, for the page's Videos tab (its long videos, no reels)."""
+    return _collect(page_url, "videos", limit, headless, on_status, cancel)
+
+
+def _collect(page_url: str, tab: str, limit, headless: bool, on_status, cancel):
+    noun = "reels" if tab == "reels" else "videos"
     ensure_logged_in(on_status)
 
     reels = {}  # url -> reel dict, in insertion (display) order
@@ -187,12 +208,12 @@ def collect_reels(page_url: str, limit=None, headless: bool = True, on_status=pr
 
         # Navigate to whatever URL we were given first (a page slug, a
         # profile.php link, or a share/short link) and see where Facebook
-        # actually takes us before deciding how to reach the Reels tab.
+        # actually takes us before deciding how to reach the tab.
         page.goto(page_url, wait_until="domcontentloaded")
         page.wait_for_timeout(1500)
 
         try:
-            target, fallback_identifier = _classify(page.url)
+            target, fallback_identifier = _classify(page.url, tab)
         except NotAPageError:
             browser.close()
             raise
@@ -202,9 +223,11 @@ def collect_reels(page_url: str, limit=None, headless: bool = True, on_status=pr
             page.wait_for_timeout(2000)
 
         page_name = page.evaluate(
-            """() => {
+            r"""() => {
                 const og = document.querySelector('meta[property="og:title"]');
                 if (og && og.content) return og.content;
+                // "(4) NASA … Reels | Facebook"; an <h1> can be the notifications panel instead.
+                if (document.title && !/^(\(\d+\+?\)\s*)?Facebook$/.test(document.title)) return document.title;
                 const h1 = document.querySelector('[role="main"] h1') || document.querySelector('h1');
                 if (h1 && h1.innerText.trim()) return h1.innerText.trim();
                 return document.title || "";
@@ -212,9 +235,9 @@ def collect_reels(page_url: str, limit=None, headless: bool = True, on_status=pr
         )
 
         def collect_visible():
-            # Each reel tile is a link wrapping its cover image and a view count.
+            # Each tile is a link wrapping its cover image, a view count or a length.
             tiles = page.eval_on_selector_all(
-                "a[href*='/reel/']",
+                "a[href*='/reel/']" if tab == "reels" else "a[href*='/videos/']",
                 """els => els.map(a => {
                     const img = a.querySelector('img');
                     const src = img && (img.currentSrc || img.src) || '';
@@ -223,19 +246,27 @@ def collect_reels(page_url: str, limit=None, headless: bool = True, on_status=pr
             )
             gained = 0
             for tile in tiles:
-                m = REEL_URL_RE.match(tile["href"].split("?")[0])
-                if not m:
+                href = tile["href"].split("?")[0]
+                if tab == "reels":
+                    m = REEL_URL_RE.match(href)
+                    url = m and f"https://www.facebook.com/reel/{m.group(1)}"
+                else:
+                    m = VIDEO_URL_RE.match(href)
+                    url = m and f"https://www.facebook.com/{m.group(1)}/videos/{m.group(2)}"
+                if not url:
                     continue
-                url = f"https://www.facebook.com/reel/{m.group(1)}"
-                views = next(filter(None, map(parse_views, tile["text"].splitlines())), None)
+                lines = tile["text"].splitlines()
+                duration = next(filter(None, map(parse_duration, lines)), None)
+                views = next(filter(None, map(parse_views, (ln for ln in lines if not parse_duration(ln)))), None)
                 reel = reels.get(url)
                 if reel is None:
-                    reels[url] = {"url": url, "thumbnail": tile["img"], "views": views}
+                    reels[url] = {"url": url, "thumbnail": tile["img"], "views": views, "duration": duration}
                     gained += 1
                 else:
                     # Images load lazily; fill in what wasn't there on first sight.
                     reel["thumbnail"] = reel["thumbnail"] or tile["img"]
                     reel["views"] = reel["views"] or views
+                    reel["duration"] = reel["duration"] or duration
             return gained
 
         collect_visible()
@@ -248,7 +279,7 @@ def collect_reels(page_url: str, limit=None, headless: bool = True, on_status=pr
             page.wait_for_timeout(int(SCROLL_PAUSE_SECONDS * 1000))
             gained = collect_visible()
             if gained:
-                on_status(f"Scrolling the Reels tab… {len(reels)} reels found so far")
+                on_status(f"Scrolling the {noun.title()} tab… {len(reels)} {noun} found so far")
             idle_rounds = 0 if gained else idle_rounds + 1
             if idle_rounds >= MAX_IDLE_SCROLLS:
                 break
@@ -257,4 +288,6 @@ def collect_reels(page_url: str, limit=None, headless: bool = True, on_status=pr
 
     found = list(reels.values())
     name = _sanitize_name(page_name) or fallback_identifier
+    if tab == "videos" and not name.endswith(" Videos"):
+        name += " Videos"  # sits next to the "<page> Reels" folder
     return name, found[:limit] if limit else found

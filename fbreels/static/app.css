@@ -22,6 +22,8 @@
   --fb: #1877f2;
   --kick: #53fc18;
   --kick-text: #1d7a00;
+  --tiktok: #fe2c55;
+  --instagram: #d62976;
   --shadow: 0 1px 2px rgba(20, 20, 40, .05), 0 4px 16px rgba(20, 20, 40, .05);
   --shadow-lg: 0 8px 40px rgba(20, 20, 40, .12);
   --radius: 16px;
@@ -171,12 +173,16 @@ kbd {
 }
 .platform-chip.youtube { background: color-mix(in srgb, var(--yt) 12%, transparent); color: var(--yt); }
 .platform-chip.facebook { background: color-mix(in srgb, var(--fb) 14%, transparent); color: var(--fb); }
+.platform-chip.tiktok { background: color-mix(in srgb, var(--tiktok) 12%, transparent); color: var(--tiktok); }
+.platform-chip.instagram { background: color-mix(in srgb, var(--instagram) 12%, transparent); color: var(--instagram); }
 .platform-chip.kick { background: color-mix(in srgb, var(--kick) 16%, transparent); color: var(--kick-text); }
 .platform-chip.error { background: var(--err-soft); color: var(--err); }
 .pdot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
 .pdot.yt { background: var(--yt); }
 .pdot.fb { background: var(--fb); }
 .pdot.kick { background: var(--kick); }
+.pdot.tiktok { background: var(--tiktok); }
+.pdot.instagram { background: var(--instagram); }
 
 /* ---------- buttons & controls */
 .btn {
@@ -200,6 +206,7 @@ kbd {
 .link:hover { text-decoration: underline; }
 
 .segmented { display: inline-flex; background: var(--bg-2); padding: 3px; border-radius: 10px; gap: 2px; }
+#platform { flex-wrap: wrap; }
 .segmented.wrap { flex-wrap: wrap; }
 .segmented button {
   display: inline-flex; align-items: center; gap: 6px;
@@ -369,6 +376,8 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 .job-icon { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; flex: none; color: #fff; font-weight: 700; }
 .job-icon.youtube { background: var(--yt); }
 .job-icon.facebook { background: var(--fb); }
+.job-icon.tiktok { background: var(--tiktok); }
+.job-icon.instagram { background: var(--instagram); }
 .job-icon.kick { background: var(--kick); color: #0b0e0f; }
 .job-title { font-weight: 650; font-size: 15.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .job-msg { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -421,6 +430,8 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 .folder-icon { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent-text); flex: none; }
 .folder-icon.youtube { background: color-mix(in srgb, var(--yt) 12%, transparent); color: var(--yt); }
 .folder-icon.facebook { background: color-mix(in srgb, var(--fb) 14%, transparent); color: var(--fb); }
+.folder-icon.tiktok { background: color-mix(in srgb, var(--tiktok) 12%, transparent); color: var(--tiktok); }
+.folder-icon.instagram { background: color-mix(in srgb, var(--instagram) 12%, transparent); color: var(--instagram); }
 .folder-icon.kick { background: color-mix(in srgb, var(--kick) 16%, transparent); color: var(--kick-text); }
 .folder-name { font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .files { max-height: 280px; overflow: auto; border-top: 1px solid var(--border); padding-top: 6px; font-size: 13px; }

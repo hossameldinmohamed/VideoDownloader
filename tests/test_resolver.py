@@ -20,6 +20,14 @@ from fbreels.resolver import ResolveError, resolve
         ("https://www.youtube.com/playlist?list=PLxyz", "youtube", "playlist", "https://www.youtube.com/playlist?list=PLxyz", ""),
         ("@veritasium", "youtube", "channel", "https://www.youtube.com/@veritasium", ""),
         ("UC4QobU6STFB0P71PMvOGN5A", "youtube", "channel", "https://www.youtube.com/channel/UC4QobU6STFB0P71PMvOGN5A", ""),
+        ("https://www.tiktok.com/@khaby.lame", "tiktok", "channel", "https://www.tiktok.com/@khaby.lame", ""),
+        ("tiktok.com/@khaby.lame/video/7697307919943060767?lang=en", "tiktok", "video",
+         "https://www.tiktok.com/@khaby.lame/video/7697307919943060767", ""),
+        ("https://vm.tiktok.com/ZMabc123/", "tiktok", "video", "https://vm.tiktok.com/ZMabc123/", ""),
+        ("https://www.instagram.com/reel/Chunk8-jurw/?igsh=abc", "instagram", "video",
+         "https://www.instagram.com/reel/Chunk8-jurw/", ""),
+        ("instagram.com/reels/Cop84x6u7CP", "instagram", "video", "https://www.instagram.com/reel/Cop84x6u7CP/", ""),
+        ("https://www.instagram.com/natgeo/p/BQ0eAlwhDrw/", "instagram", "video", "https://www.instagram.com/p/BQ0eAlwhDrw/", ""),
         ("https://kick.com/xqc", "kick", "channel", "https://kick.com/xqc", ""),
         ("kick.com/XQC/videos", "kick", "channel", "https://kick.com/xqc", "videos"),
         ("https://www.kick.com/xqc/clips", "kick", "channel", "https://kick.com/xqc", "clips"),
@@ -83,3 +91,14 @@ def test_bare_name_with_kick_selected():
 def test_kick_non_channel_pages_are_rejected():
     with pytest.raises(ResolveError):
         resolve("https://kick.com/categories/just-chatting")
+
+
+def test_bare_name_with_tiktok_selected():
+    t = resolve("khaby.lame", "tiktok")
+    assert (t.platform, t.kind, t.url) == ("tiktok", "channel", "https://www.tiktok.com/@khaby.lame")
+
+
+@pytest.mark.parametrize("text,platform", [("https://www.instagram.com/natgeo/", "auto"), ("natgeo", "instagram")])
+def test_instagram_profiles_explain_the_login_wall(text, platform):
+    with pytest.raises(ResolveError, match="single reel or post"):
+        resolve(text, platform)

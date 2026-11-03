@@ -228,3 +228,25 @@ def test_kick_past_broadcasts_skip_live_and_go_oldest_first(monkeypatch):
     assert g["items"][1]["archive"] == "kick b" and g["items"][1]["thumbnail"] == "b.jpg"
     assert g["items"][1]["date"] == 1793654913
     assert calls[-1] == "https://web.kick.com/api/v1/channels/668/videos"
+
+
+def test_tiktok_profile_lists_oldest_first_in_handle_folder(monkeypatch):
+    class FakeYDL:
+        def __init__(self, opts): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): pass
+        def extract_info(self, url, download=False):
+            assert url == "https://www.tiktok.com/@someone"
+            return {"entries": [
+                {"id": "2", "url": "https://www.tiktok.com/@someone/video/2", "title": "Newer", "channel": "Some One",
+                 "duration": 9, "timestamp": 200, "thumbnails": [{"url": "t2.jpg"}]},
+                {"id": "1", "url": "https://www.tiktok.com/@someone/video/1", "title": "Older", "timestamp": 100},
+            ]}
+
+    monkeypatch.setattr(engine.yt_dlp, "YoutubeDL", FakeYDL)
+    from fbreels.resolver import resolve
+    lk = engine.lookup(resolve("https://www.tiktok.com/@someone"), normalize_options({}))
+    g = engine.load_group(lk, "videos", normalize_options({}))
+    assert [i["key"] for i in g["items"]] == ["1", "2"]
+    assert g["folder"] == ["@someone"] and lk["title"] == "Some One"
+    assert g["items"][1]["archive"] == "tiktok 2" and g["items"][1]["thumbnail"] == "t2.jpg"

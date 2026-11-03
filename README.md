@@ -2,7 +2,7 @@
 
 # 📥 Vidstash
 
-**Save whole YouTube channels and Facebook pages as MP4 videos that play everywhere.**
+**Save YouTube channels, Facebook pages, Kick broadcasts, TikTok profiles and Instagram reels as MP4 videos that play everywhere.**
 
 Paste a link, tick the videos you want, press Download. That's it.
 
@@ -12,7 +12,8 @@ Paste a link, tick the videos you want, press Download. That's it.
 
 ## Why Vidstash?
 
-- 🔗 **Paste anything:** a channel, a playlist, a single video, an `@handle`, or just a name like `NASA`.
+- 🔗 **Paste anything:** a channel, a playlist, a single video, an `@handle`, or just a name like `NASA`, from YouTube, Facebook, Kick, TikTok or Instagram.
+- 🕘 **Finds it again for you:** type a few letters and pages you used before are suggested, on every device.
 - 👀 **See before you download:** every video with its thumbnail, publish date, views, length and size.
 - ✅ **Never download twice:** videos you already have are marked **✓ Downloaded**. Run it again later and only new uploads are fetched.
 - 🗂️ **Neatly organised:** each channel gets its own folder, with files named `001 - Title.mp4`, `002 - Title.mp4`… in upload order.
@@ -54,7 +55,9 @@ From now on, just double-click **Start Vidstash.command** whenever you want to u
 
 ### 1. Paste a link and press Enter
 
-Paste a YouTube or Facebook link, an `@handle` or a channel name, then press **Enter** or **Find videos**. Not sure what to paste? Click one of the **Try:** examples.
+Paste a link, an `@handle` or a channel name, then press **Enter** or **Find videos**. Not sure what to paste? Click one of the **Try:** examples.
+
+To open a page you used before, type a few letters of its name or link and pick it from the suggestions. Tap **✕** in the box to clear it in one go.
 
 ![The start screen](docs/screenshots/01-home.png)
 
@@ -137,9 +140,21 @@ Over this secure address, Chrome and Edge let you pick a folder on the device fo
 
 ---
 
-## Facebook pages
+## What you can download
 
-Facebook only shows a page's full list of reels to people who are logged in. The first time you download a Facebook page, or when you click **Settings → Connect Facebook**, a browser window opens so you can log in once. Your login stays on your Mac, in the `.fbreels` folder, and is never sent anywhere else.
+| Site | Paste | You get |
+|---|---|---|
+| **YouTube** | A channel, `@handle`, playlist or video | Separate **Videos**, **Shorts** and **Live** tabs, plus playlists. Open **Videos** to skip Shorts. |
+| **Facebook** | A page link or name, or a single reel or video | Separate **Reels** and **Videos** tabs, saved to `<page> Reels` and `<page> Videos`. |
+| **Kick** | `kick.com/name`, a past broadcast or a clip | **Past broadcasts** (streams that have ended) and **Clips**. A stream that's live right now is left out. |
+| **TikTok** | `tiktok.com/@name`, a video or a `vm.tiktok.com` link | Every video on the profile. |
+| **Instagram** | A link to a single reel or post | That video. Instagram only lists whole profiles to logged-in users, so profiles aren't supported. |
+
+A bare name like `NASA` could be on several sites: pick the site with the buttons under the box (`@name` alone means YouTube).
+
+**Facebook login.** Facebook only shows a page's full list of reels and videos to people who are logged in. The first time you download a Facebook page, or when you click **Settings → Connect Facebook**, a browser window opens so you can log in once. Your login stays on your Mac, in the `.fbreels` folder, and is never sent anywhere else.
+
+**Kick broadcasts are big.** A stream often runs 10 to 12 hours: about 48 GB at 1080p, 18 GB at 720p and 8 GB at 480p. That's why nothing is ticked when a Kick channel opens, and why **720p** in **Options** is a good choice. Kick deletes past broadcasts after about 30 days, and its **Clips** tab shows last week's most viewed clips.
 
 ---
 
@@ -149,7 +164,7 @@ Facebook only shows a page's full list of reels to people who are logged in. The
 
 | Problem | What to do |
 |---|---|
-| A video fails, or "it stopped working" | Go to **Settings → Update yt-dlp**. YouTube and Facebook change often, and updating fixes most problems. Vidstash also updates itself each time you start it. |
+| A video fails, or "it stopped working" | Go to **Settings → Update yt-dlp**. These sites change often, and updating fixes most problems. Vidstash also updates itself each time you start it. |
 | "Sign in to confirm you're not a bot", or members-only and age-restricted videos | In **Options → Browser cookies**, pick the browser where you're logged in to YouTube. |
 | The tablet can't open the address | Make sure both are on the same Wi-Fi, and that you started Vidstash with `./app.sh --host 0.0.0.0`. Your Mac's address can change, so check it again with `ipconfig getifaddr en0`. |
 | Some quality options are missing | Check **Settings**. Every item should have a green tick. A missing *JavaScript runtime* is fixed with `brew install node`. |
@@ -158,7 +173,7 @@ Facebook only shows a page's full list of reels to people who are logged in. The
 
 ## Please download responsibly
 
-Only download videos you have the right to: your own channels and pages, or with the owner's permission. Respect YouTube's and Facebook's terms of service and copyright law.
+Only download videos you have the right to: your own channels and pages, or with the owner's permission. Respect each site's terms of service and copyright law.
 
 ---
 
@@ -174,6 +189,9 @@ Everything also works from the terminal:
 ./fbreels.sh "https://www.youtube.com/playlist?list=PL..." -f mp3
 ./fbreels.sh "https://www.facebook.com/somepage"
 ./fbreels.sh somename --platform facebook
+./fbreels.sh "https://kick.com/somechannel/videos" -q 720
+./fbreels.sh "https://www.tiktok.com/@someone" -n 10
+./fbreels.sh "https://www.instagram.com/reel/..."
 ./fbreels.sh -h                                   # all options
 ```
 

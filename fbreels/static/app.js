@@ -101,9 +101,11 @@ const ICON = {
   yt: '<svg viewBox="0 0 24 24" style="stroke:none;fill:currentColor"><path d="M21.6 7.2a2.5 2.5 0 0 0-1.8-1.8C18.2 5 12 5 12 5s-6.2 0-7.8.4A2.5 2.5 0 0 0 2.4 7.2 26 26 0 0 0 2 12a26 26 0 0 0 .4 4.8 2.5 2.5 0 0 0 1.8 1.8c1.6.4 7.8.4 7.8.4s6.2 0 7.8-.4a2.5 2.5 0 0 0 1.8-1.8A26 26 0 0 0 22 12a26 26 0 0 0-.4-4.8ZM10 15V9l5.2 3Z"/></svg>',
   fb: '<svg viewBox="0 0 24 24" style="stroke:none;fill:currentColor"><path d="M14 8h3V4h-3a4 4 0 0 0-4 4v2H8v4h2v8h4v-8h3l1-4h-4V8Z"/></svg>',
   kick: '<svg viewBox="0 0 24 24" style="stroke:none;fill:currentColor"><path d="M4 3h6v5h2V6h2V3h6v6h-2v2h-2v2h2v2h2v6h-6v-3h-2v-2h-2v5H4Z"/></svg>',
+  tiktok: '<svg viewBox="0 0 24 24" style="stroke:none;fill:currentColor"><path d="M16.5 3c.4 2.4 1.9 4 4.5 4.3v3.4a8.3 8.3 0 0 1-4.5-1.4v6.2A6.5 6.5 0 1 1 10 9v3.5a3 3 0 1 0 3 3V3Z"/></svg>',
+  instagram: '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><path d="M17.5 6.5h0"/></svg>',
 };
-const PLATFORM_ICON = { youtube: ICON.yt, facebook: ICON.fb, kick: ICON.kick };
-const PLATFORM_DOT = { youtube: "yt", facebook: "fb", kick: "kick" };
+const PLATFORM_ICON = { youtube: ICON.yt, facebook: ICON.fb, kick: ICON.kick, tiktok: ICON.tiktok, instagram: ICON.instagram };
+const PLATFORM_DOT = { youtube: "yt", facebook: "fb", kick: "kick", tiktok: "tiktok", instagram: "instagram" };
 
 /* ================================================================ state */
 
@@ -122,7 +124,7 @@ const state = {
   mode: "local", // local | remote | preview — see applyMode()
 };
 
-const PLATFORM_NAME = { youtube: "YouTube", facebook: "Facebook", kick: "Kick" };
+const PLATFORM_NAME = { youtube: "YouTube", facebook: "Facebook", kick: "Kick", tiktok: "TikTok", instagram: "Instagram" };
 const KIND_NAME = { channel: "channel", playlist: "playlist", video: "video", page: "page" };
 const STATUS_LABEL = {
   queued: "Queued", scanning: "Scanning", downloading: "Downloading", done: "Done", partial: "Finished with errors",
@@ -685,8 +687,9 @@ function orderedItems(g) {
 function loadingMessage(key) {
   const { lk } = state.picker;
   if (lk.platform === "facebook") {
-    return "Scrolling through the page's reels — big pages take a few minutes. If a Facebook login window opens, sign in there.";
+    return `Scrolling through the page's ${key === "videos" ? "videos" : "reels"} — big pages take a few minutes. If a Facebook login window opens, sign in there.`;
   }
+  if (lk.platform === "tiktok") return "Loading the profile's videos… profiles with thousands of posts take a minute.";
   const tab = lk.tabs.find((t) => t.key === key);
   return `Loading ${tab ? tab.label.toLowerCase() : "videos"}… big channels take a moment.`;
 }

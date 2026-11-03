@@ -248,12 +248,15 @@ def lookup(target: Target, options: dict, reporter: Reporter | None = None) -> d
             lk["groups"]["video"] = g
             lk["tabs"] = [{"key": "video", "label": "Video", "type": "videos"}]
         else:
-            lk["tabs"] = [{"key": "reels", "label": "Reels", "type": "videos"}]
+            lk["tabs"] = [{"key": "reels", "label": "Reels", "type": "videos"},
+                          {"key": "videos", "label": "Videos", "type": "videos"}]
         lk["default_tab"] = lk["tabs"][0]["key"]
         return lk
 
     if target.platform == "kick":
         return _lookup_kick(target, options, lk)
+    if target.platform in ("tiktok", "instagram"):
+        return _lookup_social(target, options, lk)
 
     if target.kind == "video":
         with yt_dlp.YoutubeDL(base_opts(options)) as ydl:
@@ -311,9 +314,9 @@ def load_group(lk: dict, key: str, options: dict, reporter: Reporter | None = No
         return lk["groups"][key]
 
     if lk["platform"] == "facebook":
-        if key != "reels":
+        if key not in ("reels", "videos"):
             raise KeyError(key)
-        g = _scan_facebook_page(lk["url"], options, reporter, headless)
+        g = _scan_facebook_page(lk["url"], options, reporter, headless, tab=key)
         if g.get("redirect_video"):
             # A share link that landed on a single reel/video.
             g = _scan_facebook_video(g["redirect_video"], options)
@@ -323,6 +326,14 @@ def load_group(lk: dict, key: str, options: dict, reporter: Reporter | None = No
 
     if lk["kind"] != "channel":
         raise KeyError(key)
+
+    if lk["platform"] == "tiktok":
+        if key != "videos":
+            raise KeyError(key)
+        reporter.status("Listing videos…")
+        g = _tiktok_videos(lk, options)
+        lk["groups"][key] = g
+        return g
 
     if lk["platform"] == "kick":
         if key not in KICK_TAB_LABELS:
@@ -383,12 +394,13 @@ def _scan_facebook_video(url: str, options: dict) -> dict:
     return _video_group("video", "Video", [sanitize_folder(uploader)], [item], single=True, limit_from="start", chrono=None)
 
 
-def _scan_facebook_page(url: str, options: dict, reporter: Reporter, headless: bool = True) -> dict:
+def _scan_facebook_page(url: str, options: dict, reporter: Reporter, headless: bool = True, tab: str = "reels") -> dict:
     from . import scraper
 
-    reporter.status("Opening the page's Reels tab…")
+    reporter.status(f"Opening the page's {tab.title()} tab…")
+    collect = scraper.collect_reels if tab == "reels" else scraper.collect_videos
     try:
-        name, reels = scraper.collect_reels(
+        name, reels = collect(
             url, limit=options.get("limit"), headless=headless,
             on_status=reporter.status, cancel=reporter.cancelled,
         )
@@ -398,14 +410,18 @@ def _scan_facebook_page(url: str, options: dict, reporter: Reporter, headless: b
         raise Cancelled() from None
 
     items = []
+    noun = "Reel" if tab == "reels" else "Video"
     for reel in reels:
         u = reel["url"]
         rid = u.rstrip("/").rsplit("/", 1)[-1]
-        items.append({"key": u, "archive": f"facebook {rid}", "url": u, "title": f"Reel {rid}",
-                      "thumbnail": reel["thumbnail"], "duration": None, "views": reel["views"],
+        items.append({"key": u, "archive": f"facebook {rid}", "url": u, "title": f"{noun} {rid}",
+                      "thumbnail": reel["thumbnail"], "duration": reel.get("duration"), "views": reel["views"],
                       "date": None, "unavailable": None})
     # Facebook lists newest first; numbers are handed out in that order.
-    return _video_group("reels", "Reels", [sanitize_folder(name)], items, kind="shorts",
+    if tab == "reels":
+        return _video_group("reels", "Reels", [sanitize_folder(name)], items, kind="shorts",
+                            limit_from="start", chrono="newest_first")
+    return _video_group("videos", "Videos", [sanitize_folder(name)], items,
                         limit_from="start", chrono="newest_first")
 
 
@@ -485,6 +501,63 @@ def _kick_clips(lk: dict, options: dict) -> dict:
              for e in info.get("entries") or [] if e and e.get("id")]
     return _video_group("clips", KICK_TAB_LABELS["clips"], lk["folder"] + ["Clips"], items,
                         limit_from="start", chrono=None)
+
+
+# --------------------------------------------------------------------------
+# TikTok and Instagram: single videos by link (both), whole profiles (TikTok;
+# Instagram only lists a profile to logged-in users).
+
+SOCIAL_NAME = {"tiktok": "TikTok", "instagram": "Instagram"}
+
+
+def _best_thumb(info: dict):
+    thumbs = [t for t in (info.get("thumbnails") or []) if t.get("url")]
+    return info.get("thumbnail") or (thumbs[-1]["url"] if thumbs else None)
+
+
+def _social_title(info: dict) -> str:
+    title = info.get("title") or ""
+    if not title or title.startswith("Video by "):  # Instagram's placeholder
+        first = (info.get("description") or "").strip().split("\n", 1)[0]
+        title = first[:100] or title
+    return title or info.get("id") or "Video"
+
+
+def _lookup_social(target: Target, options: dict, lk: dict) -> dict:
+    name = SOCIAL_NAME[target.platform]
+    if target.kind == "channel":
+        lk.update(folder=[sanitize_folder(target.label)], default_tab="videos",
+                  tabs=[{"key": "videos", "label": "Videos", "type": "videos"}])
+        return lk
+    with yt_dlp.YoutubeDL(base_opts(options, target.platform)) as ydl:
+        info = ydl.extract_info(target.url, download=False, process=False)
+    # TikTok: uploader is the @handle, channel the display name; Instagram the other way round.
+    handle, display = ((info.get("uploader"), info.get("channel")) if target.platform == "tiktok"
+                       else (info.get("channel"), info.get("uploader")))
+    handle = handle or display or name
+    folder = [sanitize_folder(f"@{handle}")]
+    vid = info.get("id") or target.url
+    item = {"key": vid, "archive": f"{target.platform} {vid}", "url": info.get("webpage_url") or target.url,
+            "title": _social_title(info), "thumbnail": _best_thumb(info), "duration": info.get("duration"),
+            "views": info.get("view_count"), "date": _entry_date(info), "date_exact": True, "unavailable": None}
+    lk.update(title=display or handle, folder=folder, default_tab="video",
+              tabs=[{"key": "video", "label": "Video", "type": "videos"}])
+    lk["groups"]["video"] = _video_group("video", "Video", folder, [item], single=True, chrono=None)
+    return lk
+
+
+def _tiktok_videos(lk: dict, options: dict) -> dict:
+    with yt_dlp.YoutubeDL(_flat(options)) as ydl:
+        info = ydl.extract_info(lk["url"], download=False)
+    entries = [e for e in info.get("entries") or [] if e and e.get("id")]
+    if entries and entries[0].get("channel"):
+        lk["title"] = entries[0]["channel"]  # display name; the folder stays the stable @handle
+    items = [{"key": e["id"], "archive": f"tiktok {e['id']}", "url": e.get("url"),
+              "title": e.get("title") or e.get("description") or e["id"], "thumbnail": _best_thumb(e),
+              "duration": e.get("duration"), "views": e.get("view_count"), "date": _entry_date(e),
+              "date_exact": True, "unavailable": None} for e in entries]
+    items.reverse()  # oldest first → #1 is the first post, new ones append
+    return _video_group("videos", "Videos", lk["folder"], items, kind="shorts")
 
 
 def scan(target: Target, options: dict, reporter: Reporter | None = None, headless: bool = True) -> dict:
@@ -974,6 +1047,7 @@ class DirectStream:
         self.name, self.size, self.expected = direct_name(item, options), None, None
         self._proc, self._out, self._threads, self._errors = None, None, [], []
         self._ydl, self._closing = None, False
+        self._sent, self._retried = 0, False
 
     def open(self) -> "DirectStream":
         cookiefile = _fb_cookiefile() if self.item["platform"] == "facebook" else None
@@ -982,7 +1056,7 @@ class DirectStream:
         info = self._ydl.extract_info(self.item["url"], download=False)
         formats = info.get("requested_formats") or [info]
         self.name = direct_name(self.item, self.options, info.get("title") if self.item["platform"] == "facebook"
-                                and str(self.item["title"]).startswith("Reel ") else None)
+                                and str(self.item["title"]).startswith(("Reel ", "Video ")) else None)
         sizes = [f.get("filesize") or f.get("filesize_approx") for f in formats]
         self.expected = sum(sizes) if all(sizes) else None
         audio = self.options["format"] in AUDIO_FORMATS
@@ -1003,14 +1077,19 @@ class DirectStream:
                 fds.append(r)
                 cmd += ["-i", f"pipe:{r}"]
         for n in range(len(formats)):
-            cmd += ["-map", f"{n}:a?" if audio else str(n)]
+            # Only picture and sound: HLS streams (Kick) also carry ID3 data tracks MP4 can't hold.
+            cmd += ["-map", f"{n}:a?"] if audio else ["-map", f"{n}:V?", "-map", f"{n}:a?"]
         title = info.get("title")
         if title:
             cmd += ["-metadata", f"title={title}"]
         if self.options["format"] == "mp3":
             cmd += ["-c:a", "libmp3lame", "-q:a", "0", "-f", "mp3", "pipe:1"]
         else:
-            cmd += ["-c", "copy", "-f", "mp4", "-movflags", "frag_keyframe+empty_moov+default_base_moof", "pipe:1"]
+            cmd += ["-c", "copy"]
+            if any(str(f.get("protocol", "")).startswith("m3u8") and str(f.get("acodec", "")).startswith("mp4a")
+                   for f in formats):
+                cmd += ["-bsf:a", "aac_adtstoasc"]  # AAC inside MPEG-TS segments needs repacking for MP4
+            cmd += ["-f", "mp4", "-movflags", "frag_keyframe+empty_moov+default_base_moof", "pipe:1"]
         self._proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                       stderr=subprocess.PIPE, pass_fds=fds)
         for fd in fds:
@@ -1059,8 +1138,16 @@ class DirectStream:
         if not data:
             err = self._proc.stderr.read().decode(errors="replace").strip()
             if self._proc.wait() != 0 or self._errors:
+                if not self._sent and not self._retried and not self._errors:
+                    # Stream links (Kick's HLS playlists) are one-shot and can be refused
+                    # when ffmpeg opens them: fetch fresh ones and try once more.
+                    self._retried = True
+                    self.close()
+                    self._proc, self._out, self._threads, self._ydl, self._closing = None, None, [], None, False
+                    return self.open().read()
                 raise RuntimeError(clean_error(self._errors[0]) if self._errors
                                    else f"ffmpeg failed: {err[-300:] or self._proc.returncode}")
+        self._sent += len(data)
         return data
 
     def close(self):
