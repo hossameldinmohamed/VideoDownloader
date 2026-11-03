@@ -450,7 +450,7 @@ def _platform_of(path: Path):
             first = archive.read_text().split(" ", 1)[0].strip()
         except OSError:
             continue
-        if first in ("youtube", "facebook"):
+        if first in ("youtube", "facebook", "kick"):
             return first
     return None
 

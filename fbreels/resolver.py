@@ -6,6 +6,7 @@ from dataclasses import asdict, dataclass
 from urllib.parse import parse_qs, urlparse
 
 YOUTUBE_HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be", "www.youtu.be"}
+KICK_HOSTS = {"kick.com", "www.kick.com", "m.kick.com"}
 FACEBOOK_HOSTS = {"facebook.com", "www.facebook.com", "m.facebook.com", "web.facebook.com", "fb.com", "www.fb.com", "fb.watch"}
 
 YT_CHANNEL_ID_RE = re.compile(r"^UC[\w-]{22}$")
@@ -14,6 +15,12 @@ YT_SINGLE_PATH_RE = re.compile(r"^/(shorts|live|embed|v)/([\w-]{11})")
 YT_TABS = {"videos", "shorts", "streams"}
 
 FB_SINGLE_PATH_RE = re.compile(r"^/(reel/|videos/|watch|story\.php|photo\.php|[^/]+/videos/\d|[^/]+/posts/)")
+
+KICK_VOD_PATH_RE = re.compile(r"^/([\w-]+)/videos/([\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12})/?$", re.I)
+KICK_CLIP_PATH_RE = re.compile(r"^/([\w-]+)/clips/(clip_[\w-]+)/?$")
+KICK_CHANNEL_PATH_RE = re.compile(r"^/([\w-]+)(?:/(videos|clips|about))?/?$")
+KICK_RESERVED = {"video", "videos", "categories", "category", "search", "auth", "browse", "following", "dashboard"}
+KICK_TABS = {"videos", "clips"}
 
 HANDLE_RE = re.compile(r"^@?[\w.\-]{2,100}$", re.UNICODE)
 
@@ -26,7 +33,7 @@ class ResolveError(ValueError):
 
 @dataclass
 class Target:
-    platform: str  # "youtube" | "facebook"
+    platform: str  # "youtube" | "facebook" | "kick"
     kind: str      # "channel" | "playlist" | "video" | "page"
     url: str
     label: str     # human readable, e.g. "@mkbhd" or "YouTube video"
@@ -115,8 +122,30 @@ def _resolve_facebook_url(url: str) -> Target:
     return Target("facebook", "page", f"https://www.facebook.com/{segment}", segment)
 
 
+def _kick_channel(slug: str, tab: str = "") -> Target:
+    return Target("kick", "channel", f"https://kick.com/{slug.lower()}", slug, tab)
+
+
+def _resolve_kick_url(url: str) -> Target:
+    parsed = urlparse(url)
+    path = parsed.path or "/"
+    clip = (parse_qs(parsed.query).get("clip") or [""])[0]
+
+    m = KICK_VOD_PATH_RE.match(path)
+    if m:
+        return Target("kick", "video", f"https://kick.com/{m.group(1).lower()}/videos/{m.group(2).lower()}", "Kick video")
+    m = KICK_CLIP_PATH_RE.match(path)
+    if m or clip.startswith("clip_"):
+        slug = (m.group(1) if m else path.strip("/").split("/")[0]).lower()
+        return Target("kick", "video", f"https://kick.com/{slug}/clips/{m.group(2) if m else clip}", "Kick clip")
+    m = KICK_CHANNEL_PATH_RE.match(path)
+    if m and m.group(1).lower() not in KICK_RESERVED:
+        return _kick_channel(m.group(1), "" if m.group(2) == "about" else (m.group(2) or ""))
+    raise ResolveError("That Kick link isn't a channel, past broadcast or clip.")
+
+
 def resolve(text: str, platform: str = "auto") -> Target:
-    """platform is "auto", "youtube" or "facebook"."""
+    """platform is "auto", "youtube", "facebook" or "kick"."""
     text = (text or "").strip().strip("<>").strip()
     if not text:
         raise ResolveError("Paste a link, @handle or page name.")
@@ -128,7 +157,9 @@ def resolve(text: str, platform: str = "auto") -> Target:
             return _resolve_youtube_url(url)
         if host in FACEBOOK_HOSTS:
             return _resolve_facebook_url(url)
-        raise ResolveError("Only YouTube and Facebook links are supported.")
+        if host in KICK_HOSTS:
+            return _resolve_kick_url(url)
+        raise ResolveError("Only YouTube, Facebook and Kick links are supported.")
 
     if YT_CHANNEL_ID_RE.match(text) and platform in ("auto", "youtube"):
         return Target("youtube", "channel", f"https://www.youtube.com/channel/{text}", text)
@@ -144,5 +175,9 @@ def resolve(text: str, platform: str = "auto") -> Target:
         return Target("youtube", "channel", f"https://www.youtube.com/@{name}", f"@{name}")
     if platform == "facebook":
         return Target("facebook", "page", f"https://www.facebook.com/{name}", name)
+    if platform == "kick":
+        if not re.fullmatch(r"[\w-]+", name):
+            raise ResolveError("Kick channel names only have letters, numbers, - and _.")
+        return _kick_channel(name)
 
-    raise ResolveError(f"Is “{name}” a YouTube channel or a Facebook page? Pick one.", ambiguous=True)
+    raise ResolveError(f"Is “{name}” a YouTube channel, a Facebook page or a Kick channel? Pick one.", ambiguous=True)

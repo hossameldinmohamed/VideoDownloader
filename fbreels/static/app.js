@@ -100,7 +100,10 @@ const ICON = {
   trash: '<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>',
   yt: '<svg viewBox="0 0 24 24" style="stroke:none;fill:currentColor"><path d="M21.6 7.2a2.5 2.5 0 0 0-1.8-1.8C18.2 5 12 5 12 5s-6.2 0-7.8.4A2.5 2.5 0 0 0 2.4 7.2 26 26 0 0 0 2 12a26 26 0 0 0 .4 4.8 2.5 2.5 0 0 0 1.8 1.8c1.6.4 7.8.4 7.8.4s6.2 0 7.8-.4a2.5 2.5 0 0 0 1.8-1.8A26 26 0 0 0 22 12a26 26 0 0 0-.4-4.8ZM10 15V9l5.2 3Z"/></svg>',
   fb: '<svg viewBox="0 0 24 24" style="stroke:none;fill:currentColor"><path d="M14 8h3V4h-3a4 4 0 0 0-4 4v2H8v4h2v8h4v-8h3l1-4h-4V8Z"/></svg>',
+  kick: '<svg viewBox="0 0 24 24" style="stroke:none;fill:currentColor"><path d="M4 3h6v5h2V6h2V3h6v6h-2v2h-2v2h2v2h2v6h-6v-3h-2v-2h-2v5H4Z"/></svg>',
 };
+const PLATFORM_ICON = { youtube: ICON.yt, facebook: ICON.fb, kick: ICON.kick };
+const PLATFORM_DOT = { youtube: "yt", facebook: "fb", kick: "kick" };
 
 /* ================================================================ state */
 
@@ -119,7 +122,7 @@ const state = {
   mode: "local", // local | remote | preview — see applyMode()
 };
 
-const PLATFORM_NAME = { youtube: "YouTube", facebook: "Facebook" };
+const PLATFORM_NAME = { youtube: "YouTube", facebook: "Facebook", kick: "Kick" };
 const KIND_NAME = { channel: "channel", playlist: "playlist", video: "video", page: "page" };
 const STATUS_LABEL = {
   queued: "Queued", scanning: "Scanning", downloading: "Downloading", done: "Done", partial: "Finished with errors",
@@ -333,7 +336,7 @@ const detect = debounce(async () => {
   if (lines.length > 1) return setChip(chip, esc(`${lines.length} links`));
   try {
     const t = await api("POST", "/api/resolve", { input: lines[0], platform: state.platform });
-    const icon = t.platform === "youtube" ? ICON.yt : ICON.fb;
+    const icon = PLATFORM_ICON[t.platform];
     setChip(chip, `${icon}${esc(`${PLATFORM_NAME[t.platform]} ${KIND_NAME[t.kind]}`)}`, t.platform);
   } catch (e) {
     setChip(chip, esc(e.ambiguous ? "Which platform?" : "Not recognized"), e.ambiguous ? "" : "error");
@@ -420,7 +423,7 @@ function showSuggestions() {
   suggestEl.innerHTML = head + suggest.shown.map((r, i) => {
     const pic = r.avatar
       ? `<img src="${esc(r.avatar)}" alt="" referrerpolicy="no-referrer">`
-      : `<span class="ph"><span class="pdot ${r.platform === "youtube" ? "yt" : "fb"}"></span></span>`;
+      : `<span class="ph"><span class="pdot ${PLATFORM_DOT[r.platform] || ""}"></span></span>`;
     const sub = `${PLATFORM_NAME[r.platform] || ""} ${KIND_NAME[r.kind] || ""} · ${bareUrl(r.url)}`;
     return `<div class="suggest-item" role="option" id="sg-${i}" data-i="${i}">
       ${pic}
@@ -592,9 +595,9 @@ const selFor = (key) => {
 function renderPickerHead() {
   const { lk } = state.picker;
   $("#pk-title").textContent = lk.title;
-  setChip($("#pk-platform"), `${lk.platform === "youtube" ? ICON.yt : ICON.fb}${esc(PLATFORM_NAME[lk.platform])}`, lk.platform);
+  setChip($("#pk-platform"), `${PLATFORM_ICON[lk.platform]}${esc(PLATFORM_NAME[lk.platform])}`, lk.platform);
   const sub = [];
-  if (lk.subscribers) sub.push(`${compact.format(lk.subscribers)} subscribers`);
+  if (lk.subscribers) sub.push(`${compact.format(lk.subscribers)} ${lk.platform === "kick" ? "followers" : "subscribers"}`);
   if (lk.subtitle) sub.push(lk.subtitle);
   if (lk.count) sub.push(plural(lk.count, "video"));
   $("#pk-sub").textContent = sub.join(" · ");
@@ -655,7 +658,9 @@ async function openView(key) {
     if (!g) return;
     renderPickerHead();
     // First list you open: pre-tick everything you don't have yet.
-    if (!p.autoPicked && g.type !== "collections") {
+    // Kick broadcasts run for hours (tens of GB each): let the user pick them one by one.
+    const huge = p.lk.platform === "kick" && p.lk.kind === "channel";
+    if (!p.autoPicked && g.type !== "collections" && !huge) {
       const s = selFor(key);
       g.items.forEach((i) => { if (!i.downloaded && !i.unavailable) s.add(i.key); });
       p.autoPicked = true;
@@ -1145,7 +1150,7 @@ function rerenderKeepingPlace() {
 
 function jobIcon(j) {
   if (j.avatar) return html`<img class="avatar" src="${j.avatar}" alt="" referrerpolicy="no-referrer">`;
-  return html`<div class="job-icon ${j.platform}">${raw(j.platform === "youtube" ? ICON.yt : ICON.fb)}</div>`;
+  return html`<div class="job-icon ${j.platform}">${raw(PLATFORM_ICON[j.platform] || ICON.folder)}</div>`;
 }
 
 function itemStatus(i) {
@@ -1663,7 +1668,7 @@ async function loadLibrary() {
     $("#library").innerHTML = flat(r.folders.map((f) => html`
       <div class="card folder" data-path="${f.path}">
         <div class="folder-top">
-          <div class="folder-icon ${f.platform || ""}">${raw(f.platform === "youtube" ? ICON.yt : f.platform === "facebook" ? ICON.fb : ICON.folder)}</div>
+          <div class="folder-icon ${f.platform || ""}">${raw(PLATFORM_ICON[f.platform] || ICON.folder)}</div>
           <div class="grow">
             <div class="folder-name" title="${f.name}">${f.name}</div>
             <div class="muted small">${plural(f.count, "file")} · ${fmtBytes(f.size)} · ${timeAgo(f.updated)}${f.subfolders.length ? ` · ${f.subfolders.join(", ")}` : ""}</div>

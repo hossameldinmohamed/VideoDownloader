@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Vidstash</title>
-  <meta name="description" content="Download whole YouTube channels and Facebook pages as MP4.">
+  <meta name="description" content="Download whole YouTube channels, Facebook pages and Kick broadcasts as MP4.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%235b5bf7'/%3E%3Cpath d='M16 8v11m0 0-4.5-4.5M16 19l4.5-4.5M9 23h14' stroke='white' stroke-width='2.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="/static/app.css">
   <script>
@@ -34,7 +34,7 @@
     <section class="view" id="view-download">
       <div class="hero">
         <h1>Save any channel or page as MP4</h1>
-        <p class="muted">Paste a YouTube or Facebook link, an <code>@handle</code> or a page name. Pick the videos you want — anything you already have is marked.</p>
+        <p class="muted">Paste a YouTube, Facebook or Kick link, an <code>@handle</code> or a page name. Pick the videos you want — anything you already have is marked.</p>
       </div>
 
       <div class="card preview-banner preview-only">
@@ -62,6 +62,7 @@
             <button data-value="auto" class="on">Auto-detect</button>
             <button data-value="youtube"><span class="pdot yt"></span>YouTube</button>
             <button data-value="facebook"><span class="pdot fb"></span>Facebook</button>
+            <button data-value="kick"><span class="pdot kick"></span>Kick</button>
           </div>
           <div class="examples muted">
             Try:
@@ -74,6 +75,7 @@
           <span id="ambiguous-text"></span>
           <button class="btn small" data-pick="youtube"><span class="pdot yt"></span>YouTube channel</button>
           <button class="btn small" data-pick="facebook"><span class="pdot fb"></span>Facebook page</button>
+          <button class="btn small" data-pick="kick"><span class="pdot kick"></span>Kick channel</button>
         </div>
         <div class="multi-hint muted" id="multi-hint" hidden>
           Several links: each one's <b>Videos</b> tab (or Reels) is downloaded in full — anything you already have is skipped.
@@ -329,7 +331,7 @@
         <div class="update-row">
           <div>
             <b>Keep it working</b>
-            <div class="muted">YouTube and Facebook change often. yt-dlp ships fixes within days — updating is the cure for most “it stopped working” problems. The app also updates yt-dlp every time you launch it with <code>./app.sh</code>.</div>
+            <div class="muted">YouTube, Facebook and Kick change often. yt-dlp ships fixes within days — updating is the cure for most “it stopped working” problems. The app also updates yt-dlp every time you launch it with <code>./app.sh</code>.</div>
           </div>
           <div class="inline">
             <button class="btn" id="btn-update-ytdlp">Update yt-dlp</button>
@@ -365,7 +367,7 @@
         </label>
       </div>
 
-      <p class="legal muted">Only download content you have the right to — your own channels and pages, or with the owner's permission. Respect YouTube's and Facebook's terms and copyright law.</p>
+      <p class="legal muted">Only download content you have the right to — your own channels and pages, or with the owner's permission. Respect YouTube's, Facebook's and Kick's terms and copyright law.</p>
       <p class="muted small" id="about"></p>
     </section>
   </main>

@@ -199,3 +199,32 @@ def test_entry_date():
     assert engine._entry_date({"release_timestamp": 5}) == 5
     assert engine._entry_date({"upload_date": "bad"}) is None
     assert engine._entry_date({}) is None
+
+
+def test_kick_past_broadcasts_skip_live_and_go_oldest_first(monkeypatch):
+    calls = []
+
+    def fake_api(url, options):
+        calls.append(url)
+        if "/api/v2/channels/" in url:
+            return {"id": 668, "followers_count": "1500", "livestream": {"is_live": True},
+                    "user": {"username": "xQc", "profile_pic": "pic.jpg"}}
+        return {"data": [
+            {"id": "live-now", "is_live": True, "duration": 0, "title": "Live"},
+            {"id": "b", "is_live": False, "duration": 7200, "title": "Newer", "viewer_count": 9,
+             "start_time": "2026-11-02T21:28:33Z", "thumbnail": {"src": "b.jpg"}},
+            {"id": "a", "is_live": False, "duration": 3600, "title": "Older", "start_time": "2026-11-01T10:00:00Z"},
+        ]}
+
+    monkeypatch.setattr(engine, "_kick_api", fake_api)
+    from fbreels.resolver import resolve
+    lk = engine.lookup(resolve("https://kick.com/xqc"), normalize_options({}))
+    assert (lk["title"], lk["subscribers"], lk["avatar"]) == ("xQc", 1500, "pic.jpg")
+    assert [t["key"] for t in lk["tabs"]] == ["videos", "clips"] and lk["default_tab"] == "videos"
+
+    g = engine.load_group(lk, "videos", normalize_options({}))
+    assert [i["key"] for i in g["items"]] == ["a", "b"]
+    assert g["items"][1]["url"] == "https://kick.com/xqc/videos/b"
+    assert g["items"][1]["archive"] == "kick b" and g["items"][1]["thumbnail"] == "b.jpg"
+    assert g["items"][1]["date"] == 1793654913
+    assert calls[-1] == "https://web.kick.com/api/v1/channels/668/videos"

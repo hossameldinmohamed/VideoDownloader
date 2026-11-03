@@ -20,6 +20,8 @@
   --err-soft: #fde8eb;
   --yt: #ff0033;
   --fb: #1877f2;
+  --kick: #53fc18;
+  --kick-text: #1d7a00;
   --shadow: 0 1px 2px rgba(20, 20, 40, .05), 0 4px 16px rgba(20, 20, 40, .05);
   --shadow-lg: 0 8px 40px rgba(20, 20, 40, .12);
   --radius: 16px;
@@ -35,6 +37,7 @@
     --border: #2a2a36; --border-strong: #383847; --text: #ececf3; --text-2: #b9b9c8; --muted: #8a8a9c;
     --accent: #7b7bff; --accent-hover: #8c8cff; --accent-soft: #23234a; --accent-text: #a9a9ff;
     --ok: #3ccf74; --ok-soft: #133222; --warn: #f0a93a; --warn-soft: #362710; --err: #ff5c70; --err-soft: #3a1720;
+    --kick-text: #53fc18;
     --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 4px 16px rgba(0, 0, 0, .25); --shadow-lg: 0 8px 40px rgba(0, 0, 0, .5);
     color-scheme: dark;
   }
@@ -44,6 +47,7 @@
   --border: #2a2a36; --border-strong: #383847; --text: #ececf3; --text-2: #b9b9c8; --muted: #8a8a9c;
   --accent: #7b7bff; --accent-hover: #8c8cff; --accent-soft: #23234a; --accent-text: #a9a9ff;
   --ok: #3ccf74; --ok-soft: #133222; --warn: #f0a93a; --warn-soft: #362710; --err: #ff5c70; --err-soft: #3a1720;
+  --kick-text: #53fc18;
   --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 4px 16px rgba(0, 0, 0, .25); --shadow-lg: 0 8px 40px rgba(0, 0, 0, .5);
   color-scheme: dark;
 }
@@ -167,10 +171,12 @@ kbd {
 }
 .platform-chip.youtube { background: color-mix(in srgb, var(--yt) 12%, transparent); color: var(--yt); }
 .platform-chip.facebook { background: color-mix(in srgb, var(--fb) 14%, transparent); color: var(--fb); }
+.platform-chip.kick { background: color-mix(in srgb, var(--kick) 16%, transparent); color: var(--kick-text); }
 .platform-chip.error { background: var(--err-soft); color: var(--err); }
 .pdot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
 .pdot.yt { background: var(--yt); }
 .pdot.fb { background: var(--fb); }
+.pdot.kick { background: var(--kick); }
 
 /* ---------- buttons & controls */
 .btn {
@@ -363,6 +369,7 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 .job-icon { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; flex: none; color: #fff; font-weight: 700; }
 .job-icon.youtube { background: var(--yt); }
 .job-icon.facebook { background: var(--fb); }
+.job-icon.kick { background: var(--kick); color: #0b0e0f; }
 .job-title { font-weight: 650; font-size: 15.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .job-msg { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .job-msg.err { color: var(--err); white-space: normal; }
@@ -414,6 +421,7 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 .folder-icon { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent-text); flex: none; }
 .folder-icon.youtube { background: color-mix(in srgb, var(--yt) 12%, transparent); color: var(--yt); }
 .folder-icon.facebook { background: color-mix(in srgb, var(--fb) 14%, transparent); color: var(--fb); }
+.folder-icon.kick { background: color-mix(in srgb, var(--kick) 16%, transparent); color: var(--kick-text); }
 .folder-name { font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .files { max-height: 280px; overflow: auto; border-top: 1px solid var(--border); padding-top: 6px; font-size: 13px; }
 .file { display: flex; gap: 8px; align-items: center; padding: 4px 2px; border-radius: 6px; }

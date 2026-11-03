@@ -46,13 +46,13 @@ def main(argv=None) -> int:
         help=(
             "A YouTube channel/playlist/video link or @handle, or a Facebook page — "
             "a slug (facebook.com/somepage), a profile.php?id=... link, or a "
-            "facebook.com/share/... link. Quote it if it contains '?' or '&'."
+            "facebook.com/share/... link, or a Kick channel (kick.com/name). Quote it if it contains '?' or '&'."
         ),
     )
     parser.add_argument("-o", "--output", default=None, help=f"Output folder (default: {defaults['output_dir']})")
     parser.add_argument("-n", "--limit", type=int, default=None, help="Only grab the N most recent videos (default: all)")
     parser.add_argument("-w", "--workers", type=int, default=None, help="Parallel downloads (default: 3)")
-    parser.add_argument("-p", "--platform", choices=["auto", "youtube", "facebook"], default="auto",
+    parser.add_argument("-p", "--platform", choices=["auto", "youtube", "facebook", "kick"], default="auto",
                         help="Which site a bare name refers to (default: auto — '@name' means YouTube)")
     parser.add_argument("-q", "--quality", choices=["best", "2160", "1440", "1080", "720", "480", "360"], default=None,
                         help="Max resolution (default: best)")
@@ -93,7 +93,7 @@ def main(argv=None) -> int:
     try:
         target = resolve(args.page_url, args.platform)
     except ResolveError as e:
-        print(str(e) + (" Use --platform youtube or --platform facebook." if e.ambiguous else ""))
+        print(str(e) + (" Use --platform youtube, facebook or kick." if e.ambiguous else ""))
         return 1
 
     print(f"Scanning {target.url} ...")

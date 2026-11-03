@@ -40,6 +40,7 @@ UNAVAILABLE_TITLES = {"[private video]", "[deleted video]", "[unavailable video]
 TAB_ORDER = ["videos", "shorts", "streams", "podcasts", "playlists", "releases", "courses"]
 TAB_LABELS = {"videos": "Videos", "shorts": "Shorts", "streams": "Live", "podcasts": "Podcasts",
               "playlists": "Playlists", "releases": "Releases", "courses": "Courses"}
+KICK_TAB_LABELS = {"videos": "Past broadcasts", "clips": "Clips"}
 COLLECTION_TABS = {"podcasts", "playlists", "releases", "courses"}
 
 _archive_lock = threading.Lock()
@@ -251,6 +252,9 @@ def lookup(target: Target, options: dict, reporter: Reporter | None = None) -> d
         lk["default_tab"] = lk["tabs"][0]["key"]
         return lk
 
+    if target.platform == "kick":
+        return _lookup_kick(target, options, lk)
+
     if target.kind == "video":
         with yt_dlp.YoutubeDL(base_opts(options)) as ydl:
             info = ydl.extract_info(target.url, download=False, process=False)
@@ -319,6 +323,14 @@ def load_group(lk: dict, key: str, options: dict, reporter: Reporter | None = No
 
     if lk["kind"] != "channel":
         raise KeyError(key)
+
+    if lk["platform"] == "kick":
+        if key not in KICK_TAB_LABELS:
+            raise KeyError(key)
+        reporter.status(f"Listing {KICK_TAB_LABELS[key].lower()}…")
+        g = _kick_videos(lk, options) if key == "videos" else _kick_clips(lk, options)
+        lk["groups"][key] = g
+        return g
 
     if key.startswith("pl:"):
         _, parent, pid = key.split(":", 2)
@@ -395,6 +407,84 @@ def _scan_facebook_page(url: str, options: dict, reporter: Reporter, headless: b
     # Facebook lists newest first; numbers are handed out in that order.
     return _video_group("reels", "Reels", [sanitize_folder(name)], items, kind="shorts",
                         limit_from="start", chrono="newest_first")
+
+
+# --------------------------------------------------------------------------
+# Kick: its own API lists past broadcasts with thumbnails and a live flag;
+# yt-dlp does the clips listing and every download.
+
+
+def _kick_api(url: str, options: dict) -> dict:
+    with yt_dlp.YoutubeDL(base_opts(options, "kick")) as ydl:
+        req = yt_dlp.networking.Request(url, headers={"Accept": "application/json"})
+        try:
+            return json.load(ydl.urlopen(req))
+        except yt_dlp.networking.exceptions.HTTPError as e:
+            if e.status == 404:
+                raise RuntimeError("Couldn't find that Kick channel — check the link or name.") from None
+            raise
+
+
+def _kick_item(vid: str, url: str, **fields) -> dict:
+    return {"key": vid, "archive": f"kick {vid}", "url": url, "title": fields.get("title") or vid,
+            "thumbnail": fields.get("thumbnail"), "duration": fields.get("duration"), "views": fields.get("views"),
+            "date": fields.get("date"), "date_exact": True, "unavailable": fields.get("unavailable")}
+
+
+def _lookup_kick(target: Target, options: dict, lk: dict) -> dict:
+    if target.kind == "video":
+        with yt_dlp.YoutubeDL(base_opts(options, "kick")) as ydl:
+            info = ydl.extract_info(target.url, download=False, process=False)
+        channel = info.get("channel") or info.get("uploader") or "Kick"
+        clip = "/clips/" in target.url
+        folder = [sanitize_folder(channel)] + (["Clips"] if clip else [])
+        live = info.get("is_live") or info.get("live_status") == "is_live"
+        item = _kick_item(info.get("id") or target.url, target.url,
+                          title=info.get("title"), thumbnail=info.get("thumbnail"), duration=info.get("duration"),
+                          views=info.get("view_count"), date=_entry_date(info),
+                          unavailable="Still live — wait until the stream ends" if live else None)
+        lk.update(title=channel, folder=folder, default_tab="video",
+                  tabs=[{"key": "video", "label": "Clip" if clip else "Video", "type": "videos"}])
+        lk["groups"]["video"] = _video_group("video", "Video", folder, [item], single=True, chrono=None)
+        return lk
+
+    slug = target.url.rstrip("/").rsplit("/", 1)[-1]
+    ch = _kick_api(f"https://kick.com/api/v2/channels/{slug}", options)
+    user = ch.get("user") or {}
+    name = user.get("username") or slug
+    live = ch.get("livestream") or {}
+    lk.update(title=name, avatar=user.get("profile_pic"), subscribers=int(ch.get("followers_count") or 0) or None,
+              subtitle="Live now — past broadcasts only list streams that have ended" if live.get("is_live") else None,
+              folder=[sanitize_folder(name)], creator_id=ch.get("id"), slug=slug,
+              tabs=[{"key": k, "label": v, "type": "videos"} for k, v in KICK_TAB_LABELS.items()])
+    lk["default_tab"] = target.tab or "videos"
+    return lk
+
+
+def _kick_videos(lk: dict, options: dict) -> dict:
+    data = _kick_api(f"https://web.kick.com/api/v1/channels/{lk['creator_id']}/videos", options).get("data") or []
+    items = []
+    for v in data:
+        if not v.get("id") or v.get("is_live"):
+            continue  # a stream still going on: only finished broadcasts can be saved
+        start = v.get("start_time")
+        date = (int(datetime.datetime.fromisoformat(start.replace("Z", "+00:00")).timestamp()) if start else None)
+        items.append(_kick_item(v["id"], f"https://kick.com/{lk['slug']}/videos/{v['id']}",
+                                title=v.get("title"), thumbnail=(v.get("thumbnail") or {}).get("src"),
+                                duration=v.get("duration") or None, views=v.get("viewer_count"), date=date))
+    items.reverse()  # oldest first → #1 is the oldest broadcast, new ones append
+    return _video_group("videos", KICK_TAB_LABELS["videos"], lk["folder"], items)
+
+
+def _kick_clips(lk: dict, options: dict) -> dict:
+    with yt_dlp.YoutubeDL(_flat(options)) as ydl:
+        info = ydl.extract_info(f"https://kick.com/{lk['slug']}/clips", download=False)
+    items = [_kick_item(e["id"], e.get("url") or f"https://kick.com/{lk['slug']}/clips/{e['id']}",
+                        title=e.get("title"), thumbnail=e.get("thumbnail"), duration=e.get("duration"),
+                        views=e.get("view_count"), date=_entry_date(e))
+             for e in info.get("entries") or [] if e and e.get("id")]
+    return _video_group("clips", KICK_TAB_LABELS["clips"], lk["folder"] + ["Clips"], items,
+                        limit_from="start", chrono=None)
 
 
 def scan(target: Target, options: dict, reporter: Reporter | None = None, headless: bool = True) -> dict:

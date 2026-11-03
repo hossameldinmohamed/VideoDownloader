@@ -20,6 +20,15 @@ from fbreels.resolver import ResolveError, resolve
         ("https://www.youtube.com/playlist?list=PLxyz", "youtube", "playlist", "https://www.youtube.com/playlist?list=PLxyz", ""),
         ("@veritasium", "youtube", "channel", "https://www.youtube.com/@veritasium", ""),
         ("UC4QobU6STFB0P71PMvOGN5A", "youtube", "channel", "https://www.youtube.com/channel/UC4QobU6STFB0P71PMvOGN5A", ""),
+        ("https://kick.com/xqc", "kick", "channel", "https://kick.com/xqc", ""),
+        ("kick.com/XQC/videos", "kick", "channel", "https://kick.com/xqc", "videos"),
+        ("https://www.kick.com/xqc/clips", "kick", "channel", "https://kick.com/xqc", "clips"),
+        ("https://kick.com/xqc/videos/01A19E29-F7E8-7227-9F0A-21D915872A88", "kick", "video",
+         "https://kick.com/xqc/videos/01a19e29-f7e8-7227-9f0a-21d915872a88", ""),
+        ("https://kick.com/xqc/clips/clip_01M64B2EM73ZDKW12FKGZNXER8", "kick", "video",
+         "https://kick.com/xqc/clips/clip_01M64B2EM73ZDKW12FKGZNXER8", ""),
+        ("https://kick.com/xqc?clip=clip_01M64B2EM73ZDKW12FKGZNXER8", "kick", "video",
+         "https://kick.com/xqc/clips/clip_01M64B2EM73ZDKW12FKGZNXER8", ""),
         ("https://www.facebook.com/somepage", "facebook", "page", "https://www.facebook.com/somepage", ""),
         ("facebook.com/somepage/reels", "facebook", "page", "https://www.facebook.com/somepage", ""),
         ("https://www.facebook.com/somepage/videos", "facebook", "page", "https://www.facebook.com/somepage", ""),
@@ -64,3 +73,13 @@ def test_rejects_unsupported(text):
 def test_video_links_remember_their_playlist(text, playlist):
     t = resolve(text)
     assert t.kind == "video" and t.playlist == playlist
+
+
+def test_bare_name_with_kick_selected():
+    t = resolve("@xqc", "kick")
+    assert (t.platform, t.kind, t.url) == ("kick", "channel", "https://kick.com/xqc")
+
+
+def test_kick_non_channel_pages_are_rejected():
+    with pytest.raises(ResolveError):
+        resolve("https://kick.com/categories/just-chatting")
