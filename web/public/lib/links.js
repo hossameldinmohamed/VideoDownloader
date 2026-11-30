@@ -8,7 +8,7 @@ export class LinkError extends Error {}
 
 export function toUrl(text) {
   const t = String(text || "").trim().replace(/^<|>$/g, "");
-  if (!t) throw new LinkError("Paste a Kick, TikTok, Instagram or Facebook link.");
+  if (!t) throw new LinkError("Paste a Kick, TikTok or Facebook link.");
   let url;
   try {
     url = new URL(/^https?:\/\//i.test(t) ? t : `https://${t}`);
@@ -31,7 +31,7 @@ function host(url) {
  *   { platform: "tiktok", kind: "video", url }
  *   { platform: "instagram", kind: "video", url }
  *   { platform: "facebook", kind: "video", url }
- * `platform` is the site picked under the box; it only matters for a bare Kick channel name.
+ * A plain name (no link) is a Kick channel, unless TikTok or Facebook was picked.
  */
 const BARE_NAME = /^@?[\w.-]{2,60}$/;
 
@@ -39,10 +39,11 @@ export function parseLink(text, platform = "auto") {
   const bare = String(text || "").trim();
   if (BARE_NAME.test(bare) && !/\.(com|be|watch|am)$/i.test(bare)) {
     const name = bare.replace(/^@/, "");
-    if (platform === "kick" && /^[\w-]+$/.test(name)) return { platform: "kick", kind: "channel", slug: name.toLowerCase(), tab: "videos" };
-    if (platform === "auto" || platform === "kick") {
-      throw new LinkError("Paste a full link. A plain name only works for Kick channels: pick Kick below and type the channel name.");
+    // On the web only Kick has whole channels, so a plain name means a Kick channel.
+    if ((platform === "auto" || platform === "kick") && /^[\w-]+$/.test(name)) {
+      return { platform: "kick", kind: "channel", slug: name.toLowerCase(), tab: "videos" };
     }
+    if (platform === "auto" || platform === "kick") throw new LinkError("Kick channel names only have letters, numbers, - and _.");
     throw new LinkError(`Paste the link of one ${{ tiktok: "TikTok video", instagram: "Instagram reel or post", facebook: "Facebook reel or video" }[platform] || "video"} (Share → Copy link).`);
   }
   const url = toUrl(text);
@@ -121,7 +122,7 @@ export function parseLink(text, platform = "auto") {
   if (/(^|\.)youtube\.com$|^youtu\.be$/.test(h)) {
     throw new LinkError("YouTube needs the Vidstash desktop app (see below): YouTube blocks downloads from web servers.");
   }
-  throw new LinkError("Only Kick, TikTok, Instagram and Facebook links work here.");
+  throw new LinkError("Only Kick, TikTok and Facebook links work here.");
 }
 
 /** Kick's new video ids are UUIDv7: the first 48 bits are the creation time in ms. */

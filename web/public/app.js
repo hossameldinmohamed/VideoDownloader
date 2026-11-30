@@ -1,5 +1,5 @@
 import { LinkError, parseLink, safeFileName } from "./lib/links.js";
-import { KickError, kickChannel, kickClip, kickClips, kickQualities, kickVideos, kickVod } from "./lib/kick.js";
+import { KickError, kickChannel, kickClip, kickClips, kickQualities, kickSearch, kickVideos, kickVod } from "./lib/kick.js";
 import { fileSink, memorySink, saveHls, saveRelayed } from "./lib/save.js";
 
 const $ = (id) => document.getElementById(id);
@@ -29,6 +29,7 @@ const store = {
 
 const options = { quality: "720", naming: "channel_title", parallel: "2", ...store.get("vidstash.options", {}) };
 let saved = store.get("vidstash.history", []); // finished downloads, newest first
+let recent = store.get("vidstash.recent", []); // channels and videos looked up, newest first
 let folder = null;          // a folder picked this session (Chrome/Edge)
 let pickedPlatform = "auto";
 let current = null;         // the single video on show
@@ -110,10 +111,16 @@ function iconButton(icon, label) {
 
 // ---------------------------------------------------------------- status + views
 
-function status(text, kind = "") {
+const DESKTOP_APP = "https://github.com/hossameldinmohamed/VideoDownloader";
+
+/** link: optional { href, label } shown after the text. */
+function status(text, kind = "", link = null) {
   const box = $("status");
   box.hidden = !text;
   box.textContent = text || "";
+  if (text && link) {
+    box.append(" ", Object.assign(el("a", null, link.label), { href: link.href, rel: "noopener" }));
+  }
   box.className = `status ${kind}`;
 }
 function busy(on) {
@@ -128,9 +135,13 @@ function friendly(e) {
 }
 
 function showView(name) {
-  for (const t of document.querySelectorAll(".tab")) t.setAttribute("aria-selected", String(t.dataset.view === name));
+  for (const t of document.querySelectorAll(".tab[data-view]")) {
+    if (t.dataset.view === name) t.setAttribute("aria-current", "page");
+    else t.removeAttribute("aria-current");
+  }
   $("view-download").hidden = name !== "download";
   $("view-history").hidden = name !== "history";
+  $("sites").hidden = name !== "download";
   if (name === "history") renderHistory();
   updateSelectBar();
 }
@@ -154,7 +165,13 @@ function renderOptions() {
   $("folder-help").textContent = CAN_PICK_FOLDER
     ? "Pick a folder and videos are written straight into it, any size, without filling the browser's memory."
     : "This browser saves to your Downloads and holds each video in memory until it's done, so for long Kick broadcasts pick a lower quality or a part.";
-  const pills = [QUALITY_LABEL[options.quality], NAMING_LABEL[options.naming], `${options.parallel} at once`, folder ? folder.name : null];
+  const pills = [
+    pickedPlatform !== "auto" ? `Site · ${PLATFORM[pickedPlatform]}` : null,
+    `Quality · ${options.quality === "best" ? "Best" : `${options.quality}p`}`,
+    `Names · ${NAMING_LABEL[options.naming]}`,
+    `${options.parallel} at once`,
+    `Save to · ${folder ? folder.name : "Downloads"}`,
+  ];
   $("option-pills").replaceChildren(...pills.filter(Boolean).map((p) => el("span", "pill", p)));
 }
 
@@ -190,15 +207,28 @@ function syncInput() {
   $("paste").hidden = Boolean(input.value) || !navigator.clipboard?.readText;
   const found = input.value ? detect(input.value) : null;
   for (const c of document.querySelectorAll(".chip")) c.classList.toggle("detected", c.dataset.platform === found);
+  const badge = $("detected");
+  badge.hidden = !found;
+  if (found) {
+    badge.className = `detected${found === "instagram" ? " off" : ""}`;
+    badge.replaceChildren(el("i", `dot ${found}`), found === "instagram" ? "Instagram: desktop app" : PLATFORM[found]);
+  }
 }
 
 async function lookup(text) {
+  closeSuggest();
   status("");
   let link;
   try {
     link = parseLink(text, pickedPlatform);
   } catch (e) {
-    status(friendly(e), "error");
+    status(friendly(e), "error", /desktop app/.test(e?.message) ? { href: DESKTOP_APP, label: "Get the desktop app →" } : null);
+    return;
+  }
+  if (link.platform === "instagram") {
+    // Instagram refuses requests from the relay's servers; see INSTAGRAM_ON in src/worker.js.
+    status("Instagram blocks downloads from web servers, so Instagram reels need the free Vidstash desktop app, which runs on your own computer.",
+      "error", { href: DESKTOP_APP, label: "Get the desktop app →" });
     return;
   }
   window.history.replaceState(null, "", `?${new URLSearchParams({ url: text.trim() })}`);
@@ -211,17 +241,20 @@ async function lookup(text) {
       $("result").hidden = true;
       current = null;
       await showChannel(link.slug, link.tab);
+      remember({ key: `kick:${channel.slug}`, query: `kick.com/${channel.slug}`, title: channel.name, sub: "Kick channel", image: channel.avatar, platform: "kick" });
     } else if (link.platform === "kick") {
       const item = link.kind === "vod" ? await kickVod(link.slug, link.id) : await kickClip(link.id);
       if (!item.channel) item.channel = (await kickChannel(item.slug).catch(() => null))?.name;
       hideChannel();
       await showKick(item);
+      remember({ key: `kick:${item.id}`, query: text.trim(), title: item.title, sub: joinMeta("Kick", item.channel || item.slug), image: item.thumbnails?.[0], platform: "kick" });
     } else {
       const r = await fetch(`/api/info?url=${encodeURIComponent(link.url)}`);
       const data = await r.json().catch(() => ({ error: "The relay didn't answer. Try again in a minute." }));
       if (!r.ok || data.error) throw new Error(data.error || `Error ${r.status}`);
       hideChannel();
       showSocial(data, link.url);
+      remember({ key: `${data.platform}:${data.id}`, query: link.url, title: data.title, sub: joinMeta(PLATFORM[data.platform], data.authorName || data.author), image: data.thumbnail, platform: data.platform });
     }
   } catch (e) {
     status(friendly(e), "error");
@@ -239,6 +272,7 @@ function fillCard({ platform, title, thumbnail, duration, meta, original, wide }
   media.querySelector("img")?.remove();
   const img = picture(thumbnail);
   if (img) media.prepend(img);
+  setFrame(thumbnail);
   media.classList.toggle("wide", wide);
   $("r-duration").hidden = !duration;
   $("r-duration").textContent = fmtDuration(duration);
@@ -263,7 +297,7 @@ function showSocial(info, original) {
     title: info.title,
     thumbnail: info.thumbnail,
     duration: info.duration,
-    meta: joinMeta(who, fmtDate(info.date), info.muted ? "no sound on Facebook" : "", isSaved(info.platform, info.id) ? "✓ saved before" : ""),
+    meta: joinMeta(who, fmtDate(info.date), info.muted ? "no sound on Facebook" : "", isSaved(info.platform, info.id) ? "saved before" : ""),
     original,
     wide: false,
   });
@@ -296,7 +330,7 @@ async function showKick(item) {
     title: item.title,
     thumbnail: item.thumbnails,
     duration: item.duration,
-    meta: joinMeta(item.channel || channel?.name || item.slug, fmtDate(item.date), fmtViews(item.views), isSaved("kick", item.id) ? "✓ saved before" : ""),
+    meta: joinMeta(item.channel || channel?.name || item.slug, fmtDate(item.date), fmtViews(item.views), isSaved("kick", item.id) ? "saved before" : ""),
     original: item.kind === "clip" ? `https://kick.com/${item.slug}/clips/${item.id}` : `https://kick.com/${item.slug}/videos`,
     wide: true,
   });
@@ -413,6 +447,7 @@ async function showTab(tab) {
   }
   if (ch.tab !== tab) return;
   const list = ch.lists[tab];
+  if (list[0]) setFrame(list[0].thumbnails);
   grid.replaceChildren(...list.map((item) => tile({ ...item, channel: ch.name })));
   if (!list.length) {
     $("c-empty").textContent = tab === "videos"
@@ -437,7 +472,7 @@ function tile(item) {
   const body = el("div", "tile-body");
   body.append(el("span", "tile-title", item.title));
   const meta = el("span", "tile-meta", joinMeta(fmtDate(item.date), fmtViews(item.views)));
-  if (isSaved("kick", item.id)) meta.prepend(el("span", "tile-done", "✓ Saved · "));
+  if (isSaved("kick", item.id)) meta.prepend(el("span", "tile-done", "Saved · "));
   body.append(meta);
   const actions = el("div", "tile-actions");
   const part = el("button", "link-btn", item.kind === "vod" ? "Part or quality…" : "Quality…");
@@ -777,6 +812,140 @@ function renderHistory() {
   $("h-clear").hidden = !saved.length;
 }
 
+// ---------------------------------------------------------------- suggestions: recent searches + Kick channels
+
+function remember(entry) {
+  recent = [{ ...entry, at: Date.now() }, ...recent.filter((r) => r.key !== entry.key)].slice(0, 40);
+  store.set("vidstash.recent", recent);
+}
+
+const suggestBox = $("suggest");
+const searchCache = new Map();
+let suggestItems = [];
+let suggestActive = -1;
+let searchTimer = null;
+let searchAbort = null;
+
+function marked(text, q) {
+  const span = el("span", "sg-title");
+  const i = q ? text.toLowerCase().indexOf(q) : -1;
+  if (i < 0) span.textContent = text;
+  else span.append(text.slice(0, i), el("mark", null, text.slice(i, i + q.length)), text.slice(i + q.length));
+  return span;
+}
+
+function closeSuggest() {
+  suggestBox.hidden = true;
+  suggestBox.replaceChildren();
+  suggestActive = -1;
+  $("link").setAttribute("aria-expanded", "false");
+  $("link").removeAttribute("aria-activedescendant");
+}
+
+function plainName(raw) {
+  return /^@?[\w-]{2,40}$/.test(raw) ? raw.replace(/^@/, "").toLowerCase() : null;
+}
+
+function renderSuggest() {
+  const input = $("link");
+  if (document.activeElement !== input || $("go").disabled) return closeSuggest();
+  const raw = input.value.trim();
+  const q = raw.toLowerCase();
+  const name = plainName(raw);
+  const rec = recent.filter((r) => !q || r.title.toLowerCase().includes(q) || r.query.toLowerCase().includes(q)).slice(0, q ? 4 : 6);
+  const channels = (name && searchCache.get(name)) || [];
+  const chans = channels.filter((c) => !rec.some((r) => r.key === `kick:${c.slug}`));
+  suggestItems = [
+    ...rec.map((r) => ({ ...r, type: "recent" })),
+    ...chans.map((c) => ({
+      type: "channel", key: `kick:${c.slug}`, query: `kick.com/${c.slug}`, title: c.name, image: c.avatar, platform: "kick",
+      sub: joinMeta("Kick channel", c.followers != null ? `${fmtCount(c.followers)} followers` : "", c.live ? "live now" : ""),
+    })),
+  ];
+  if (!suggestItems.length) return closeSuggest();
+  suggestActive = Math.min(suggestActive, suggestItems.length - 1);
+  const nodes = [];
+  suggestItems.forEach((item, i) => {
+    if (i === 0 && rec.length) nodes.push(Object.assign(el("li", "sg-head", q ? "Recent" : "Recent searches"), { role: "presentation" }));
+    if (i === rec.length && chans.length) nodes.push(Object.assign(el("li", "sg-head", "Kick channels"), { role: "presentation" }));
+    const li = el("li", "sg-item");
+    li.id = `sg-${i}`;
+    li.setAttribute("role", "option");
+    li.setAttribute("aria-selected", String(i === suggestActive));
+    const media = el("span", `sg-media ${item.type === "channel" ? "round" : ""}`);
+    const img = picture(item.image);
+    if (img) media.append(img);
+    else media.append(el("span", "sg-initial", (item.title || "?").slice(0, 1).toUpperCase()));
+    media.append(el("i", `dot ${item.platform}`));
+    const text = el("span", "sg-text");
+    text.append(marked(item.title, q), el("span", "sg-sub", item.sub || ""));
+    li.append(media, text);
+    if (item.type === "recent") {
+      const x = iconButton("x", "Remove from recent searches");
+      x.addEventListener("click", (e) => {
+        e.stopPropagation();
+        recent = recent.filter((r) => r.key !== item.key);
+        store.set("vidstash.recent", recent);
+        renderSuggest();
+      });
+      li.append(x);
+    }
+    li.addEventListener("click", () => chooseSuggestion(i));
+    nodes.push(li);
+  });
+  suggestBox.replaceChildren(...nodes);
+  suggestBox.hidden = false;
+  input.setAttribute("aria-expanded", "true");
+  if (suggestActive >= 0) input.setAttribute("aria-activedescendant", `sg-${suggestActive}`);
+  else input.removeAttribute("aria-activedescendant");
+}
+
+function searchChannels() {
+  clearTimeout(searchTimer);
+  const name = plainName($("link").value.trim());
+  if (!name || searchCache.has(name)) return;
+  searchTimer = setTimeout(async () => {
+    searchAbort?.abort();
+    searchAbort = new AbortController();
+    try {
+      searchCache.set(name, await kickSearch(name, { signal: searchAbort.signal }));
+      if (plainName($("link").value.trim()) === name) renderSuggest();
+    } catch { /* offline or cancelled: recent searches still show */ }
+  }, 220);
+}
+
+function chooseSuggestion(i) {
+  const item = suggestItems[i];
+  if (!item) return;
+  $("link").value = item.query;
+  syncInput();
+  closeSuggest();
+  lookup(item.query);
+}
+
+$("link").addEventListener("focus", renderSuggest);
+$("link").addEventListener("input", () => { suggestActive = -1; renderSuggest(); searchChannels(); });
+$("link").addEventListener("blur", () => setTimeout(closeSuggest, 120));
+suggestBox.addEventListener("mousedown", (e) => e.preventDefault()); // keep focus in the box while choosing
+$("link").addEventListener("keydown", (e) => {
+  if (suggestBox.hidden) {
+    if (e.key === "ArrowDown") renderSuggest();
+    return;
+  }
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    const n = suggestItems.length;
+    suggestActive = e.key === "ArrowDown" ? (suggestActive + 1) % n : (suggestActive - 1 + n) % n;
+    renderSuggest();
+    $(`sg-${suggestActive}`)?.scrollIntoView({ block: "nearest" });
+  } else if (e.key === "Enter" && suggestActive >= 0) {
+    e.preventDefault();
+    chooseSuggestion(suggestActive);
+  } else if (e.key === "Escape") {
+    closeSuggest();
+  }
+});
+
 // ---------------------------------------------------------------- wiring
 
 $("finder").addEventListener("submit", (e) => {
@@ -803,10 +972,9 @@ $("paste").addEventListener("click", async () => {
   }
 });
 const PLACEHOLDER = {
-  auto: "kick.com/channel · tiktok.com/@user/video/… · instagram.com/reel/…",
+  auto: "Paste a Kick, TikTok or Facebook link",
   kick: "A Kick channel name, or a channel, broadcast or clip link",
   tiktok: "tiktok.com/@user/video/… or vm.tiktok.com/…",
-  instagram: "instagram.com/reel/… or instagram.com/p/…",
   facebook: "facebook.com/reel/… · facebook.com/watch?v=… · fb.watch/…",
 };
 for (const chip of document.querySelectorAll(".chip")) {
@@ -814,11 +982,12 @@ for (const chip of document.querySelectorAll(".chip")) {
     pickedPlatform = chip.dataset.platform;
     for (const c of document.querySelectorAll(".chip")) c.setAttribute("aria-checked", String(c === chip));
     $("link").placeholder = PLACEHOLDER[pickedPlatform];
+    renderOptions();
     syncInput();
     $("link").focus();
   });
 }
-for (const t of document.querySelectorAll(".tab")) t.addEventListener("click", () => showView(t.dataset.view));
+for (const t of document.querySelectorAll(".tab[data-view]")) t.addEventListener("click", () => showView(t.dataset.view));
 bindSeg("opt-quality", "quality");
 bindSeg("opt-naming", "naming");
 bindSeg("opt-parallel", "parallel");
@@ -865,11 +1034,44 @@ $("h-clear").addEventListener("click", () => {
   renderHistory();
   renderHistoryCount();
 });
+function syncThemeButton() {
+  $("theme-toggle").textContent = document.documentElement.dataset.theme === "dark" ? "Light" : "Dark";
+}
 $("theme-toggle").addEventListener("click", () => {
   const root = document.documentElement;
-  const dark = root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
-  root.dataset.theme = dark ? "light" : "dark";
-  try { localStorage.setItem("theme", root.dataset.theme); } catch { /* private mode */ }
+  if (root.dataset.theme === "dark") delete root.dataset.theme;
+  else root.dataset.theme = "dark";
+  try { localStorage.setItem("theme", root.dataset.theme || "light"); } catch { /* private mode */ }
+  syncThemeButton();
+});
+syncThemeButton();
+
+// The video you just found steps into the headline: "Keep [this] before it's gone."
+function setFrame(srcs) {
+  const frame = $("frame");
+  if (!frame) return;
+  const img = picture(srcs);
+  if (!img) return;
+  img.loading = "eager";
+  frame.classList.remove("shutter");
+  frame.querySelector("img")?.remove();
+  frame.append(img);
+  void frame.offsetWidth; // restart the shutter
+  frame.classList.add("shutter");
+}
+
+// Section entrances, once, as each part scrolls in. Without script everything simply shows.
+const rising = new IntersectionObserver((entries) => {
+  for (const e of entries) {
+    if (e.isIntersecting) {
+      e.target.classList.add("in");
+      rising.unobserve(e.target);
+    }
+  }
+}, { rootMargin: "0px 0px -8% 0px" });
+document.querySelectorAll(".rise").forEach((n, i) => {
+  n.style.transitionDelay = `${(i % 3) * 80}ms`;
+  rising.observe(n);
 });
 window.addEventListener("beforeunload", (e) => {
   if (jobs.some((j) => j.status === "running" || j.status === "waiting")) e.preventDefault();

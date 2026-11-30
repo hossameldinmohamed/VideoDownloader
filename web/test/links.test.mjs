@@ -25,15 +25,16 @@ const ok = [
   ["https://www.facebook.com/share/r/1AbCdEf/", { platform: "facebook", kind: "video", url: "https://www.facebook.com/share/r/1AbCdEf/" }],
 ];
 
-test("a bare name opens a Kick channel when Kick is picked", () => {
+test("a plain name opens a Kick channel", () => {
   assert.deepEqual(parseLink("@XQC", "kick"), { platform: "kick", kind: "channel", slug: "xqc", tab: "videos" });
-  assert.throws(() => parseLink("xqc"), /pick Kick/);
+  assert.deepEqual(parseLink("xqc"), { platform: "kick", kind: "channel", slug: "xqc", tab: "videos" });
+  assert.throws(() => parseLink("some.one"), /letters, numbers/);
   assert.throws(() => parseLink("someone", "tiktok"), /one TikTok video/);
 });
 for (const [input, want] of ok) test(`parses ${input}`, () => assert.deepEqual(parseLink(input), want));
 
 const bad = [
-  ["", /Paste/], ["hello", /link/], ["https://kick.com/", /isn't a channel/], ["https://kick.com/categories/games", /isn't a channel/],
+  ["", /Paste/], ["hello world", /link/], ["https://kick.com/", /isn't a channel/], ["https://kick.com/categories/games", /isn't a channel/],
   ["https://kick.com/xqc/videos/01a22426", /cut off/], ["https://www.tiktok.com/@someone", /not a whole profile/],
   ["https://www.tiktok.com/@someone/photo/7697307919943060767", /slideshow/], ["https://www.instagram.com/natgeo/", /Profiles need a login/],
   ["https://www.instagram.com/stories/natgeo/1", /stories/], ["https://youtu.be/abc", /desktop app/], ["https://vimeo.com/1", /Only Kick/],

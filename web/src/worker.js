@@ -20,6 +20,11 @@ const PAGE_HOSTS = /^(?:[\w-]+\.)*(?:tiktok\.com|instagram\.com|facebook\.com)$|
 // Instagram and Facebook serve their files from Meta's CDN.
 const META_CDN = /^(?:[\w-]+\.)*(?:cdninstagram\.com|fbcdn\.net)$/;
 
+// Instagram refuses requests from Cloudflare's servers (HTTP 429 on almost every lookup), so the
+// website sends Instagram links to the desktop app. The code stays here, ready to switch back on.
+const INSTAGRAM_ON = false;
+const INSTAGRAM_OFF = "Instagram blocks downloads from web servers, so Instagram reels need the free Vidstash desktop app, which runs on your own computer.";
+
 const json = (body, status = 200) => new Response(JSON.stringify(body), {
   status,
   headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
@@ -105,6 +110,7 @@ function fileName(info, suffix = "") {
 async function handleInfo(url) {
   const link = parseLink(url.searchParams.get("url"));
   if (link.platform === "kick") throw new ExtractError("Kick links are handled in the page.", 400);
+  if (link.platform === "instagram" && !INSTAGRAM_ON) throw new ExtractError(INSTAGRAM_OFF, 400);
   const { info, page } = await lookup(link);
   const files = [];
   if (info.platform === "tiktok") {

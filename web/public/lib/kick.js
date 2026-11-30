@@ -131,3 +131,17 @@ export async function kickQualities(source, fetchFn = fetch) {
   if (!isMaster(text)) return [{ url: source, label: "Original", height: null, bandwidth: 0 }];
   return parseMaster(text, source);
 }
+
+/** Channels whose name matches what the visitor is typing (Kick's own search, readable from a browser). */
+export async function kickSearch(query, { fetchFn = fetch, signal } = {}) {
+  const r = await fetchFn(`${API}/search?searched_word=${encodeURIComponent(query)}`, { headers: { Accept: "application/json" }, signal });
+  if (!r.ok) return [];
+  const data = await r.json();
+  return (data.channels || []).filter((c) => c.slug && !c.is_banned).slice(0, 5).map((c) => ({
+    slug: c.slug,
+    name: c.user?.username || c.slug,
+    avatar: c.user?.profile_pic || null,
+    followers: c.followers_count ?? c.followersCount ?? null,
+    live: Boolean(c.isLive),
+  }));
+}

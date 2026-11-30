@@ -2,7 +2,9 @@
 
 Paste a Kick, TikTok, Instagram or Facebook link and save the video as an MP4, right in the browser. No install,
 no account, nothing stored. Same layout as the desktop app: Download and History tabs, an Options panel, ticking
-several Kick broadcasts or clips at once, and a queue with progress, cancel and retry. It runs on the
+several Kick broadcasts or clips at once, and a queue with progress, cancel and retry. Type a plain name and it
+opens that Kick channel; while you type, the box suggests your recent searches and live Kick channels (from
+Kick's own search). Recent searches and saved videos are kept in this browser only. It runs on the
 Cloudflare **Workers Free** plan: a static page plus one small function, with no server to run or pay for.
 
 ![The web version](../docs/screenshots/web-01-home.png)
@@ -75,7 +77,7 @@ than a home connection, so check it right after the first deploy.
 |---|---|
 | `public/index.html`, `app.js`, `app.css` | The page (plain HTML/CSS/JS, no build step) |
 | `public/lib/links.js` | What did the user paste? (shared with the Worker) |
-| `public/lib/kick.js`, `m3u8.js` | Kick API and its quality list |
+| `public/lib/kick.js`, `m3u8.js` | Kick API (channels, broadcasts, clips, channel search) and its quality list |
 | `public/lib/save.js` | Saving: to a picked file/folder or memory; Kick HLS → MP4 with mediabunny |
 | `public/vendor/mediabunny.min.mjs` | mediabunny 1.66.5 (MPL-2.0, unmodified), copied by `npm run vendor`; loaded only when a Kick save starts |
 | `public/_headers` | CSP and other security headers |
