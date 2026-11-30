@@ -250,3 +250,37 @@ def test_tiktok_profile_lists_oldest_first_in_handle_folder(monkeypatch):
     assert [i["key"] for i in g["items"]] == ["1", "2"]
     assert g["folder"] == ["@someone"] and lk["title"] == "Some One"
     assert g["items"][1]["archive"] == "tiktok 2" and g["items"][1]["thumbnail"] == "t2.jpg"
+
+
+def test_instagram_files_are_named_after_the_caption():
+    item = {"index": None, "prefix": "", "out_dir": "/x", "platform": "instagram", "title": 'Indiana Jones: 100% "fun"'}
+    assert engine._outtmpl(item, normalize_options({})) == "/x/Indiana Jones_ 100%% _fun_.%(ext)s"
+
+
+def test_instagram_share_links_open_the_post_they_redirect_to(monkeypatch):
+    class Resp:
+        url = "https://www.instagram.com/reel/Cop84x6u7CP/?igsh=abc"
+
+    class FakeYDL:
+        def __init__(self, opts):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            pass
+
+        def urlopen(self, req):
+            return Resp()
+
+        def extract_info(self, url, download=False, process=False):
+            assert url == "https://www.instagram.com/reel/Cop84x6u7CP/"
+            return {"id": "Cop84x6u7CP", "title": "Video by enbiggen", "description": "Indiana Jones",
+                    "channel": "enbiggen", "uploader": "Enbiggen"}
+
+    from fbreels.resolver import resolve
+    monkeypatch.setattr(engine.yt_dlp, "YoutubeDL", FakeYDL)
+    lk = engine.lookup(resolve("https://www.instagram.com/share/reel/BAJxYz12_ab/"), normalize_options({}))
+    item = lk["groups"]["video"]["items"][0]
+    assert (item["key"], item["title"], lk["folder"]) == ("Cop84x6u7CP", "Indiana Jones", ["@enbiggen"])

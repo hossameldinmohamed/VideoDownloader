@@ -24,6 +24,14 @@ from fbreels.resolver import ResolveError, resolve
         ("tiktok.com/@khaby.lame/video/7697307919943060767?lang=en", "tiktok", "video",
          "https://www.tiktok.com/@khaby.lame/video/7697307919943060767", ""),
         ("https://vm.tiktok.com/ZMabc123/", "tiktok", "video", "https://vm.tiktok.com/ZMabc123/", ""),
+        ("https://www.tiktok.com/embed/v2/7697307919943060767", "tiktok", "video",
+         "https://www.tiktok.com/share/video/7697307919943060767", ""),
+        ("https://m.tiktok.com/v/7697307919943060767.html", "tiktok", "video",
+         "https://www.tiktok.com/share/video/7697307919943060767", ""),
+        ("https://www.tiktok.com/share/video/7697307919943060767/", "tiktok", "video",
+         "https://www.tiktok.com/share/video/7697307919943060767", ""),
+        ("https://www.instagram.com/share/reel/BAJxYz12_ab/", "instagram", "video",
+         "https://www.instagram.com/share/reel/BAJxYz12_ab/", ""),
         ("https://www.instagram.com/reel/Chunk8-jurw/?igsh=abc", "instagram", "video",
          "https://www.instagram.com/reel/Chunk8-jurw/", ""),
         ("instagram.com/reels/Cop84x6u7CP", "instagram", "video", "https://www.instagram.com/reel/Cop84x6u7CP/", ""),
@@ -102,3 +110,8 @@ def test_bare_name_with_tiktok_selected():
 def test_instagram_profiles_explain_the_login_wall(text, platform):
     with pytest.raises(ResolveError, match="single reel or post"):
         resolve(text, platform)
+
+
+def test_tiktok_photo_posts_are_explained():
+    with pytest.raises(ResolveError, match="photo slideshow"):
+        resolve("https://www.tiktok.com/@someone/photo/7697307919943060767")

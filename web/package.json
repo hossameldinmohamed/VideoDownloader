@@ -1,0 +1,16 @@
+{
+  "name": "vidstash-web",
+  "private": true,
+  "type": "module",
+  "description": "Vidstash in the browser: Kick, TikTok and Instagram videos saved straight to your device.",
+  "scripts": {
+    "dev": "wrangler dev --port 8790",
+    "test": "node --test test/*.test.mjs",
+    "vendor": "cp node_modules/mediabunny/dist/bundles/mediabunny.min.mjs public/vendor/mediabunny.min.mjs",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "mediabunny": "1.66.5",
+    "wrangler": "4.152.0"
+  }
+}

@@ -54,3 +54,24 @@ jobs:
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:8799/ >/dev/null && break; sleep 1; done
           curl -sf http://127.0.0.1:8799/ | grep -q Vidstash
           curl -sf http://127.0.0.1:8799/api/system | python -c "import sys, json; d = json.load(sys.stdin); assert d['ffmpeg'], d; print(d['ytdlp'])"
+
+  web:
+    name: Web version (browser + Worker)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - name: Unit tests
+        run: npm test
+      - name: Vendored mediabunny matches the locked version
+        run: cmp node_modules/mediabunny/dist/bundles/mediabunny.min.mjs public/vendor/mediabunny.min.mjs
+      - name: Worker bundles
+        run: npx wrangler deploy --dry-run --outdir dist

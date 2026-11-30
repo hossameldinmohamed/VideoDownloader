@@ -1,0 +1,20 @@
+{
+  // Vidstash web: the static page in public/ plus src/worker.js for /api/*.
+  // Runs on the Workers Free plan: no server, no storage.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "vidstash",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-10-26",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  // 40 lookups/downloads per visitor per minute keeps the free plan's
+  // 100,000 requests a day from being used up by one script.
+  "ratelimits": [
+    { "name": "LIMITER", "namespace_id": "4101", "simple": { "limit": 40, "period": 60 } }
+  ],
+  "observability": { "enabled": true },
+  "routes": [{ "pattern": "vidstash.hossameldin.dev", "custom_domain": true }]
+}

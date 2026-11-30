@@ -10,6 +10,12 @@ Paste a link, tick the videos you want, press Download. That's it.
 
 </div>
 
+> **Kick broadcasts and clips, or a single TikTok, Instagram or Facebook video?** Use **[Vidstash on the web](https://vidstash.hossameldin.dev)**:
+> paste the link and save the MP4 right in your browser, on any phone or computer, with nothing to install.
+> How it works: [`web/README.md`](web/README.md).
+>
+> <img src="docs/screenshots/web-02-kick-channel.png" alt="Vidstash on the web: a Kick channel with two broadcasts ticked" width="640">
+
 ## Why Vidstash?
 
 - 🔗 **Paste anything:** a channel, a playlist, a single video, an `@handle`, or just a name like `NASA`, from YouTube, Facebook, Kick, TikTok or Instagram.
@@ -147,8 +153,8 @@ Over this secure address, Chrome and Edge let you pick a folder on the device fo
 | **YouTube** | A channel, `@handle`, playlist or video | Separate **Videos**, **Shorts** and **Live** tabs, plus playlists. Open **Videos** to skip Shorts. |
 | **Facebook** | A page link or name, or a single reel or video | Separate **Reels** and **Videos** tabs, saved to `<page> Reels` and `<page> Videos`. |
 | **Kick** | `kick.com/name`, a past broadcast or a clip | **Past broadcasts** (streams that have ended) and **Clips**. A stream that's live right now is left out. |
-| **TikTok** | `tiktok.com/@name`, a video or a `vm.tiktok.com` link | Every video on the profile. |
-| **Instagram** | A link to a single reel or post | That video. Instagram only lists whole profiles to logged-in users, so profiles aren't supported. |
+| **TikTok** | `tiktok.com/@name`, a video, a `vm.tiktok.com` / `tiktok.com/t/…` share link, or an embed link | Every video on the profile. Photo slideshows have no video and are explained as such. |
+| **Instagram** | A link to a single reel or post, including `instagram.com/share/…` links | That video. Instagram only lists whole profiles to logged-in users, so profiles aren't supported. |
 
 A bare name like `NASA` could be on several sites: pick the site with the buttons under the box (`@name` alone means YouTube).
 
@@ -224,11 +230,12 @@ python -m fbreels.web --port 8787  # run the server directly
 | `fbreels/web.py` | FastAPI server and API |
 | `fbreels/static/` | The web UI (plain HTML/CSS/JS, no build step) |
 | `fbreels/cli.py` | Terminal interface |
+| `web/` | The browser version for Kick, TikTok, Instagram and Facebook (see [`web/README.md`](web/README.md)) |
 
 **Security:** by default the server listens on `127.0.0.1` only. It rejects requests addressed to any other host name, which blocks DNS rebinding, and every write request needs a custom header, which blocks other websites from triggering downloads. `--host 0.0.0.0` turns the host check off so other devices on your network can connect.
 
 **Keeping current:** the workflows in `.github/` keep the project up to date. Dependabot opens daily pull requests for Python dependencies (so yt-dlp fixes arrive fast) and weekly ones for Actions. CI runs lint, tests and a startup check on Linux and macOS. Dependabot pull requests auto-merge once CI passes, except major version bumps. A daily canary installs the newest release of everything, runs a real YouTube download, and opens an issue if something broke. To enable auto-merge: **Settings → General → Allow auto-merge**, plus a branch protection rule on `main` that requires the CI checks.
 
-**Why not host it online (e.g. Vercel)?** Serverless functions time out after minutes, have no ffmpeg or disk, and can't open the Facebook login window. And YouTube blocks downloads from cloud-server IP addresses. Vidstash runs on your own machine, where downloads are fast, private, and don't get blocked.
+**Why is the full app not hosted online?** Serverless functions time out after minutes, have no ffmpeg or disk, and can't open the Facebook login window. And YouTube blocks downloads from cloud-server IP addresses. So the full app runs on your own machine, where downloads are fast, private, and don't get blocked. The parts that *do* work without a server, Kick channels and single TikTok, Instagram and Facebook videos, are in [`web/`](web/README.md): a static page plus a small Cloudflare Worker on the free plan.
 
 </details>

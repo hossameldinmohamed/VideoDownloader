@@ -24,9 +24,15 @@ KICK_CHANNEL_PATH_RE = re.compile(r"^/([\w-]+)(?:/(videos|clips|about))?/?$")
 KICK_RESERVED = {"video", "videos", "categories", "category", "search", "auth", "browse", "following", "dashboard"}
 KICK_TABS = {"videos", "clips"}
 
-TIKTOK_VIDEO_PATH_RE = re.compile(r"^/@([\w.-]+)/(video|photo)/(\d+)")
+TIKTOK_VIDEO_PATH_RE = re.compile(r"^/@([\w.-]+)/video/(\d+)")
+# Embeds, share pages and old mobile links carry only the video id.
+TIKTOK_ID_ONLY_PATH_RE = re.compile(r"^/(?:embed(?:/v\d)?|share/video|v)/(\d+)(?:\.html)?/?$")
+TIKTOK_PHOTO_PATH_RE = re.compile(r"^/@[\w.-]+/photo/\d+")
 TIKTOK_USER_PATH_RE = re.compile(r"^/@([\w.-]+)/?$")
-INSTAGRAM_POST_PATH_RE = re.compile(r"^/(?:[\w.]+/)?(p|reels?|tv)/([\w-]+)")
+INSTAGRAM_POST_PATH_RE = re.compile(r"^/(?:(?!share/)[\w.]+/)?(p|reels?|tv)/([\w-]+)")
+# instagram.com/share/reel/<token>: the token isn't the post's code, the link
+# redirects to the real post.
+INSTAGRAM_SHARE_PATH_RE = re.compile(r"^/share/(?:(?:p|reels?|tv)/)?[\w-]+/?$")
 INSTAGRAM_PROFILE_HINT = ("Instagram only lists a profile's posts to logged-in users, so paste the link "
                           "of a single reel or post instead (Share → Copy link).")
 
@@ -159,7 +165,12 @@ def _resolve_tiktok_url(url: str) -> Target:
         return Target("tiktok", "video", url, "TikTok video")  # short share link: yt-dlp follows it
     m = TIKTOK_VIDEO_PATH_RE.match(path)
     if m:
-        return Target("tiktok", "video", f"https://www.tiktok.com/@{m.group(1)}/{m.group(2)}/{m.group(3)}", "TikTok video")
+        return Target("tiktok", "video", f"https://www.tiktok.com/@{m.group(1)}/video/{m.group(2)}", "TikTok video")
+    m = TIKTOK_ID_ONLY_PATH_RE.match(path)
+    if m:
+        return Target("tiktok", "video", f"https://www.tiktok.com/share/video/{m.group(1)}", "TikTok video")
+    if TIKTOK_PHOTO_PATH_RE.match(path):
+        raise ResolveError("That TikTok post is a photo slideshow, not a video.")
     m = TIKTOK_USER_PATH_RE.match(path)
     if m:
         return Target("tiktok", "channel", f"https://www.tiktok.com/@{m.group(1)}", f"@{m.group(1)}")
@@ -167,7 +178,10 @@ def _resolve_tiktok_url(url: str) -> Target:
 
 
 def _resolve_instagram_url(url: str) -> Target:
-    m = INSTAGRAM_POST_PATH_RE.match(urlparse(url).path or "/")
+    path = urlparse(url).path or "/"
+    if INSTAGRAM_SHARE_PATH_RE.match(path):
+        return Target("instagram", "video", f"https://www.instagram.com{path}", "Instagram video")
+    m = INSTAGRAM_POST_PATH_RE.match(path)
     if m:
         kind = "reel" if m.group(1).startswith("reel") else m.group(1)
         return Target("instagram", "video", f"https://www.instagram.com/{kind}/{m.group(2)}/", "Instagram video")

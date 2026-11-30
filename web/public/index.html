@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Vidstash: save Kick, TikTok, Instagram and Facebook videos</title>
+  <meta name="description" content="Paste a Kick, TikTok, Instagram or Facebook link and save the video as an MP4 that plays everywhere, right in your browser. Free, no sign-up, nothing stored.">
+  <meta name="theme-color" content="#f6f6f9" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0e0e13" media="(prefers-color-scheme: dark)">
+  <meta property="og:title" content="Vidstash">
+  <meta property="og:description" content="Save Kick broadcasts and clips, TikTok videos, Instagram reels and Facebook videos as MP4, right in your browser.">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/app.css">
+  <script src="/theme.js"></script>
+  <script src="/app.js" type="module"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="Vidstash home">
+      <span class="logo" aria-hidden="true"><svg viewBox="0 0 32 32"><rect width="32" height="32" rx="9"/><path d="M16 8v11m0 0-4.5-4.5M16 19l4.5-4.5M9 23h14"/></svg></span>
+      <span class="brand-name">Vidstash</span>
+    </a>
+    <nav class="tabs" role="tablist" aria-label="Sections">
+      <button class="tab" type="button" role="tab" data-view="download" aria-selected="true">Download</button>
+      <button class="tab" type="button" role="tab" data-view="history" aria-selected="false">History <span class="count" id="history-count" hidden></span></button>
+    </nav>
+    <button class="icon-btn" id="theme-toggle" type="button" aria-label="Switch light or dark mode">
+      <svg class="moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
+      <svg class="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+    </button>
+  </header>
+
+  <main>
+    <!-- ======================================================= DOWNLOAD -->
+    <section class="view" id="view-download">
+      <div class="hero">
+        <h1>Save any video as an MP4</h1>
+        <p class="lede">Paste a <b class="p-kick">Kick</b>, <b class="p-tiktok">TikTok</b>, <b class="p-instagram">Instagram</b> or <b class="p-facebook">Facebook</b> link. Pick what you want and it lands on your device, ready to play on any phone, TV or computer.</p>
+      </div>
+
+      <form class="card finder" id="finder" autocomplete="off">
+        <div class="finder-row">
+          <label class="sr-only" for="link">Video link or Kick channel name</label>
+          <div class="field">
+            <svg class="field-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 10a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>
+            <input id="link" name="link" type="text" inputmode="url" enterkeyhint="go" spellcheck="false" autocapitalize="off" autocomplete="off"
+                   placeholder="kick.com/channel · tiktok.com/@user/video/… · instagram.com/reel/…">
+            <button class="ghost-btn" id="paste" type="button" hidden>Paste</button>
+            <button class="ghost-btn" id="clear" type="button" aria-label="Clear" hidden>✕</button>
+          </div>
+          <button class="primary-btn" id="go" type="submit">
+            <svg class="label" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <span class="label">Find video</span>
+            <span class="spinner" aria-hidden="true"></span>
+          </button>
+        </div>
+        <div class="finder-foot">
+          <div class="chips" role="radiogroup" aria-label="Site">
+            <button type="button" class="chip" role="radio" data-platform="auto" aria-checked="true">Auto-detect</button>
+            <button type="button" class="chip" role="radio" data-platform="kick" aria-checked="false"><i class="dot kick"></i>Kick</button>
+            <button type="button" class="chip" role="radio" data-platform="tiktok" aria-checked="false"><i class="dot tiktok"></i>TikTok</button>
+            <button type="button" class="chip" role="radio" data-platform="instagram" aria-checked="false"><i class="dot instagram"></i>Instagram</button>
+            <button type="button" class="chip" role="radio" data-platform="facebook" aria-checked="false"><i class="dot facebook"></i>Facebook</button>
+          </div>
+          <span class="kbd-hint"><kbd>↵</kbd> find</span>
+        </div>
+      </form>
+
+      <!-- Options -->
+      <details class="card options" id="options">
+        <summary>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>
+          <span class="options-title">Options</span>
+          <span class="pills" id="option-pills"></span>
+          <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </summary>
+        <div class="options-body">
+          <div class="opt-group">
+            <span class="opt-label" id="q-label">Quality</span>
+            <div class="seg" role="radiogroup" aria-labelledby="q-label" id="opt-quality">
+              <button type="button" data-value="best">Best</button>
+              <button type="button" data-value="1080">1080p</button>
+              <button type="button" data-value="720">720p</button>
+              <button type="button" data-value="480">480p</button>
+              <button type="button" data-value="360">360p</button>
+            </div>
+            <p class="opt-help">Kick broadcasts are big: 720p is about 1.6 GB an hour, 1080p about 4 GB. TikTok, Instagram and Facebook use the best file that plays everywhere.</p>
+          </div>
+          <div class="opt-group">
+            <span class="opt-label" id="n-label">File names</span>
+            <div class="seg" role="radiogroup" aria-labelledby="n-label" id="opt-naming">
+              <button type="button" data-value="channel_title">Channel - Title</button>
+              <button type="button" data-value="title">Title</button>
+              <button type="button" data-value="date_title">Date - Title</button>
+            </div>
+          </div>
+          <div class="opt-group">
+            <span class="opt-label" id="p-label">At once</span>
+            <div class="seg" role="radiogroup" aria-labelledby="p-label" id="opt-parallel">
+              <button type="button" data-value="1">1</button>
+              <button type="button" data-value="2">2</button>
+              <button type="button" data-value="3">3</button>
+            </div>
+          </div>
+          <div class="opt-group" id="folder-group">
+            <span class="opt-label">Save to</span>
+            <div class="folder-row">
+              <span id="folder-name" class="folder-name">Your Downloads</span>
+              <button type="button" class="link-btn" id="folder-pick" hidden>Choose a folder…</button>
+              <button type="button" class="link-btn" id="folder-reset" hidden>Use Downloads</button>
+            </div>
+            <p class="opt-help" id="folder-help"></p>
+          </div>
+        </div>
+      </details>
+
+      <div id="status" class="status" role="status" aria-live="polite" hidden></div>
+
+      <!-- One video, ready to save -->
+      <section class="card result" id="result" hidden>
+        <div class="result-media">
+          <span class="badge" id="r-platform"></span>
+          <span class="duration" id="r-duration" hidden></span>
+        </div>
+        <div class="result-body">
+          <h2 id="r-title"></h2>
+          <p class="meta" id="r-meta"></p>
+
+          <div class="choose" id="r-files" role="radiogroup" aria-label="File"></div>
+
+          <div class="kick-opts" id="r-kick" hidden>
+            <div class="opt">
+              <label for="r-quality">Quality</label>
+              <select id="r-quality"></select>
+            </div>
+            <div class="opt range" id="r-range" hidden>
+              <span class="opt-label">Part</span>
+              <div class="range-inputs">
+                <label class="sr-only" for="r-from">From</label>
+                <input id="r-from" inputmode="numeric" placeholder="start" aria-describedby="r-range-help">
+                <span aria-hidden="true">to</span>
+                <label class="sr-only" for="r-to">To</label>
+                <input id="r-to" inputmode="numeric" placeholder="end" aria-describedby="r-range-help">
+              </div>
+              <p class="small muted" id="r-range-help">Save just a part, as h:mm:ss (1:30:00) or minutes (90). Leave empty for all of it.</p>
+            </div>
+            <p class="estimate" id="r-estimate"></p>
+          </div>
+
+          <div class="actions">
+            <button class="primary-btn" id="r-save" type="button">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg>
+              <span>Download</span>
+            </button>
+            <a class="link-btn" id="r-open" target="_blank" rel="noopener noreferrer">Open original</a>
+          </div>
+        </div>
+      </section>
+
+      <!-- A Kick channel: tick broadcasts or clips -->
+      <section class="channel" id="channel" hidden>
+        <div class="channel-head">
+          <span class="avatar" id="c-avatar"></span>
+          <div class="channel-text">
+            <h2 id="c-name"></h2>
+            <p class="meta" id="c-meta"></p>
+          </div>
+          <a class="link-btn" id="c-open" target="_blank" rel="noopener noreferrer">Open on Kick</a>
+        </div>
+        <div class="channel-bar">
+          <div class="seg" role="tablist" aria-label="What to list">
+            <button type="button" role="tab" data-tab="videos" aria-selected="true">Past broadcasts <span class="count" id="c-count-videos"></span></button>
+            <button type="button" role="tab" data-tab="clips" aria-selected="false">Clips <span class="count" id="c-count-clips"></span></button>
+          </div>
+          <div class="select-tools">
+            <span class="muted small">Select:</span>
+            <button type="button" class="link-btn" id="c-all">All</button>
+            <button type="button" class="link-btn" id="c-none">None</button>
+          </div>
+        </div>
+        <div class="grid" id="c-grid"></div>
+        <p class="empty" id="c-empty" hidden></p>
+      </section>
+
+      <!-- Queue -->
+      <section class="queue-section">
+        <div class="section-head">
+          <h2>Queue</h2>
+          <button type="button" class="link-btn" id="q-clear" hidden>Clear finished</button>
+        </div>
+        <ul class="queue" id="queue"></ul>
+        <div class="empty-box" id="q-empty">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg>
+          <p>Nothing here yet. Paste a link above to get started.</p>
+        </div>
+      </section>
+
+      <section class="how">
+        <h2>How it works</h2>
+        <ol>
+          <li><b>Kick</b> videos come straight from Kick to your device. The page reads Kick's public video list and turns the stream into a standard MP4 in your browser, without re-encoding.</li>
+          <li><b>TikTok</b>, <b>Instagram</b> and <b>Facebook</b> only show their videos to their own pages, so a tiny relay looks up the file and passes it through to you. It keeps nothing.</li>
+          <li>No account, no tracking, no ads. Your history stays in this browser only.</li>
+        </ol>
+        <p class="muted small">Want whole YouTube channels, Facebook pages, 4K, or a library that skips what you already have? Use the free <a href="https://github.com/hossameldinmohamed/VideoDownloader" rel="noopener">Vidstash desktop app</a>.</p>
+        <p class="muted small">Only save videos you have the right to: your own, or with the owner's permission. Respect each site's terms and copyright.</p>
+      </section>
+    </section>
+
+    <!-- ======================================================= HISTORY -->
+    <section class="view" id="view-history" hidden>
+      <div class="section-head">
+        <div>
+          <h1 class="page-title">History</h1>
+          <p class="muted small">Videos you saved with this browser. Only kept here, on this device.</p>
+        </div>
+        <button type="button" class="link-btn danger" id="h-clear" hidden>Clear history</button>
+      </div>
+      <label class="sr-only" for="h-filter">Filter by title</label>
+      <input class="filter" id="h-filter" type="search" placeholder="Filter by title or channel" hidden>
+      <ul class="history" id="history"></ul>
+      <div class="empty-box" id="h-empty">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8v4l3 2"/><circle cx="12" cy="12" r="9"/></svg>
+        <p>No saved videos yet. They show up here once a download finishes.</p>
+      </div>
+    </section>
+  </main>
+
+  <!-- Selection bar for Kick channels -->
+  <div class="select-bar" id="select-bar" hidden>
+    <div class="select-bar-inner">
+      <span id="sel-text"></span>
+      <button class="primary-btn" id="sel-download" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg>
+        <span>Download</span>
+      </button>
+    </div>
+  </div>
+
+  <footer class="foot">Made by <a href="https://hossameldin.dev" rel="noopener">Hossam Eldin</a></footer>
+  <a id="saver" hidden></a>
+</body>
+</html>

@@ -30,7 +30,7 @@ from yt_dlp.postprocessor import (
     PostProcessor,
 )
 
-from .resolver import Target
+from .resolver import ResolveError, Target, resolve
 
 AUDIO_FORMATS = ("mp3", "m4a")
 VIDEO_EXTS = (".mp4", ".mkv", ".webm", ".mov")
@@ -523,12 +523,29 @@ def _social_title(info: dict) -> str:
     return title or info.get("id") or "Video"
 
 
+def _follow_share_link(url: str, options: dict, platform: str) -> Target:
+    """instagram.com/share/… links only redirect to the real post."""
+    with yt_dlp.YoutubeDL(base_opts(options, platform)) as ydl:
+        final = ydl.urlopen(yt_dlp.networking.Request(url, headers={"Accept": "text/html"})).url
+    try:
+        target = resolve(final)
+    except ResolveError:
+        target = None
+    if not target or target.platform != platform or "/share/" in target.url:
+        raise RuntimeError("That share link doesn't lead to a public post. Open it in your browser and copy the "
+                           "post's own link instead.")
+    return target
+
+
 def _lookup_social(target: Target, options: dict, lk: dict) -> dict:
     name = SOCIAL_NAME[target.platform]
     if target.kind == "channel":
         lk.update(folder=[sanitize_folder(target.label)], default_tab="videos",
                   tabs=[{"key": "videos", "label": "Videos", "type": "videos"}])
         return lk
+    if target.platform == "instagram" and "/share/" in target.url:
+        target = _follow_share_link(target.url, options, "instagram")
+        lk.update(url=target.url, target=target.to_dict())
     with yt_dlp.YoutubeDL(base_opts(options, target.platform)) as ydl:
         info = ydl.extract_info(target.url, download=False, process=False)
     # TikTok: uploader is the @handle, channel the display name; Instagram the other way round.
@@ -899,14 +916,22 @@ def item_details(url: str, platform: str, options: dict) -> dict:
             "size_exact": exact if size else False, "date": _entry_date(info)}
 
 
+def _safe_title(title: str) -> str:
+    return re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", str(title))[:150].strip(" .") or "video"
+
+
 def _outtmpl(item: dict, options: dict) -> str:
     naming = "title" if item["index"] is None else options["naming"]
+    title = "%(title).150B"
+    if item.get("platform") == "instagram" and item.get("title"):
+        # yt-dlp titles Instagram posts "Video by <name>"; the list shows the caption, so name the file after that.
+        title = _safe_title(item["title"]).replace("%", "%%")
     if naming == "number":
         name = item["prefix"]
     elif naming == "title":
-        name = "%(title).150B"
+        name = title
     else:
-        name = f"{item['prefix']} - %(title).150B"
+        name = f"{item['prefix']} - {title}"
     return os.path.join(item["out_dir"], name + ".%(ext)s")
 
 
@@ -1019,7 +1044,7 @@ def direct_ext(options: dict) -> str:
 
 
 def direct_name(item: dict, options: dict, title: str | None = None) -> str:
-    title = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", str(title or item["title"]))[:150].strip(" .") or "video"
+    title = _safe_title(title or item["title"])
     naming = "title" if item["index"] is None else options["naming"]
     name = item["prefix"] if naming == "number" else title if naming == "title" else f"{item['prefix']} - {title}"
     return f"{name}.{direct_ext(options)}"
