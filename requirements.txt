@@ -1,4 +1,4 @@
 yt-dlp[default,curl-cffi]>=2026.12.6
 playwright>=1.65.3
-fastapi>=0.165.1
+fastapi>=0.165.2
 uvicorn[standard]>=0.55.0
