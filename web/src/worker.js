@@ -3,11 +3,14 @@
 //
 //   GET /api/info?url=<TikTok, Instagram or Facebook link> → title, thumbnail, files
 //   GET /api/file?...                              → the video, passed through
+//   POST /api/event                                → what a visitor did, for the admin's statistics
 //
-// Kick never comes here: the page talks to Kick directly. Nothing is stored:
-// each request fetches from the site and streams the answer back.
+// Kick never comes here: the page talks to Kick directly. Nothing about the videos is stored:
+// each request fetches from the site and streams the answer back. Openings of the page and the
+// page's events (found, saved, failed and why) are counted for the admin's statistics (src/visits.js).
 import { LinkError, parseLink, safeFileName } from "../public/lib/links.js";
 import { ExtractError, facebookFromHtml, instagramFromHtml, tiktokFromHtml } from "./extract.js";
+import { recordEvent, recordView } from "./visits.js";
 
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36";
 const PAGE_HEADERS = {
@@ -178,9 +181,25 @@ async function handleFile(url) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
+    if (!url.pathname.startsWith("/api/")) {
+      // Only "/" comes here (wrangler.jsonc run_worker_first); it's counted after the page is sent.
+      if (url.pathname === "/") ctx?.waitUntil(recordView(request, env).catch((e) => console.error("View not counted:", e)));
+      return env.ASSETS.fetch(request);
+    }
+    if (url.pathname === "/api/event") {
+      if (request.method !== "POST") return json({ error: "Method not allowed" }, 405);
+      if (env.LIMITER) {
+        const { success } = await env.LIMITER.limit({ key: `event:${request.headers.get("CF-Connecting-IP") || "local"}` });
+        if (!success) return new Response(null, { status: 429 });
+      }
+      const status = await recordEvent(request, env).catch((e) => {
+        console.error("Event not counted:", e);
+        return 204;
+      });
+      return new Response(null, { status, headers: { "Cache-Control": "no-store" } });
+    }
     if (request.method !== "GET") return json({ error: "Method not allowed" }, 405);
 
     if (env.LIMITER) {

@@ -8,13 +8,17 @@
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
-    "run_worker_first": ["/api/*"]
+    "run_worker_first": ["/", "/api/*"]
   },
   // 40 lookups/downloads per visitor per minute keeps the free plan's
   // 100,000 requests a day from being used up by one script.
   "ratelimits": [
     { "name": "LIMITER", "namespace_id": "4101", "simple": { "limit": 40, "period": 60 } }
   ],
+  // The portfolio's D1 database: Vidstash writes its visit statistics there (vidstash_views and vidstash_events,
+  // created by hossameldin.dev packages/core/migrations/0010) for the admin's Statistics → Vidstash tab.
+  // Secret VISIT_SALT: a random value that keeps the daily visitor hashes from being guessed.
+  "d1_databases": [{ "binding": "DB", "database_name": "hossameldin", "database_id": "25188f5e-e92f-4907-b044-66726103c4d9" }],
   "observability": { "enabled": true },
   "routes": [{ "pattern": "vidstash.hossameldin.dev", "custom_domain": true }]
 }

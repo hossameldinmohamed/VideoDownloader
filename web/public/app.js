@@ -1,6 +1,7 @@
 import { LinkError, parseLink, safeFileName } from "./lib/links.js";
 import { KickError, kickChannel, kickClip, kickClips, kickQualities, kickSearch, kickVideos, kickVod } from "./lib/kick.js";
 import { fileSink, memorySink, saveHls, saveRelayed } from "./lib/save.js";
+import { reasonOf, report } from "./lib/usage.js";
 
 const $ = (id) => document.getElementById(id);
 const PLATFORM = { kick: "Kick", tiktok: "TikTok", instagram: "Instagram", facebook: "Facebook" };
@@ -222,10 +223,12 @@ async function lookup(text) {
   try {
     link = parseLink(text, pickedPlatform);
   } catch (e) {
+    if (text.trim()) report("find", "unknown", "failed", reasonOf(e));
     status(friendly(e), "error", /desktop app/.test(e?.message) ? { href: DESKTOP_APP, label: "Get the desktop app →" } : null);
     return;
   }
   if (link.platform === "instagram") {
+    report("find", "instagram", "failed", "desktop-only");
     // Instagram refuses requests from the relay's servers; see INSTAGRAM_ON in src/worker.js.
     status("Instagram blocks downloads from web servers, so Instagram reels need the free Vidstash desktop app, which runs on your own computer.",
       "error", { href: DESKTOP_APP, label: "Get the desktop app →" });
@@ -251,12 +254,14 @@ async function lookup(text) {
     } else {
       const r = await fetch(`/api/info?url=${encodeURIComponent(link.url)}`);
       const data = await r.json().catch(() => ({ error: "The relay didn't answer. Try again in a minute." }));
-      if (!r.ok || data.error) throw new Error(data.error || `Error ${r.status}`);
+      if (!r.ok || data.error) throw Object.assign(new Error(data.error || `Error ${r.status}`), { status: r.status });
       hideChannel();
       showSocial(data, link.url);
       remember({ key: `${data.platform}:${data.id}`, query: link.url, title: data.title, sub: joinMeta(PLATFORM[data.platform], data.authorName || data.author), image: data.thumbnail, platform: data.platform });
     }
+    report("find", link.platform, "ok");
   } catch (e) {
+    if (e?.name !== "AbortError") report("find", link.platform, "failed", reasonOf(e));
     status(friendly(e), "error");
   } finally {
     busy(false);
@@ -596,12 +601,16 @@ async function run(job) {
     job.status = "done";
     job.progress = 1;
     addHistory(job);
+    report("save", job.platform, "ok");
   } catch (e) {
     await sink?.abort();
-    if (job.abort.signal.aborted || e?.name === "AbortError") job.status = "cancelled";
-    else {
+    if (job.abort.signal.aborted || e?.name === "AbortError") {
+      job.status = "cancelled";
+      report("save", job.platform, "cancelled");
+    } else {
       job.status = "failed";
       job.error = friendly(e);
+      report("save", job.platform, "failed", reasonOf(e));
     }
   }
   updateJob(job);
